@@ -1,5 +1,5 @@
 // A model in one file, read top to bottom: nothing is used above where it is declared, and a
-// later chapter extends a view's state view next to the event that changes it.
+// view is built in a later chapter than the first event it shows.
 
 import { d, m, t } from "#em"
 
@@ -7,15 +7,10 @@ m.actor("Writer")
 m.service("NoteService", "notes.v1")
 m.stream("Notes")
 
-// Capture: a note lands in the inbox.
+// Capture: a writer writes a note down.
 m.chapter("Capture", 1)
 m.command("CreateNote", { noteId: t.string(), text: t.string() })
 m.event("NoteCreated", { noteId: t.string(), text: t.string() }).stream(d.Notes)
-m.view("Inbox", {
-  noteId: t.string().key(),
-  text: t.string(),
-  status: t.enum(["inbox", "filed"]),
-})
 
 m.slice()
   .command(d.CreateNote)
@@ -28,20 +23,7 @@ m.slice()
     then: d.NoteCreated({ noteId: "note-1", text: "Call the plumber" }),
   })
 
-m.slice()
-  .view(d.Inbox)
-  .event(d.NoteCreated, () => ({ status: t.literal("inbox") }))
-  .context({ status: t.string() })
-  .chapter(d.Capture)
-  .actor(d.Writer)
-  .service(d.NoteService, "ListInbox")
-  .spec("A new note is in the inbox", {
-    given: d.NoteCreated({ noteId: "note-1", text: "Call the plumber" }),
-    when: { status: "inbox" },
-    then: d.Inbox({ noteId: "note-1", text: "Call the plumber", status: "inbox" }),
-  })
-
-// Filing: the writer files a note, and the inbox shows it filed.
+// Filing: the writer files a note, and the inbox shows which notes are filed.
 m.chapter("Filing", 2)
 m.command("FileNote", { noteId: t.string() })
 m.event("NoteFiled", { noteId: t.string() }).stream(d.Notes)
@@ -57,10 +39,25 @@ m.slice()
     then: d.NoteFiled({ noteId: "note-1" }),
   })
 
+m.view("Inbox", {
+  noteId: t.string().key(),
+  text: t.string(),
+  status: t.enum(["inbox", "filed"]),
+})
+
 m.slice()
   .view(d.Inbox)
+  .event(d.NoteCreated, () => ({ status: t.literal("inbox") }))
   .event(d.NoteFiled, () => ({ status: t.literal("filed") }))
   .context({ status: t.string() })
+  .chapter(d.Filing)
+  .actor(d.Writer)
+  .service(d.NoteService, "ListInbox")
+  .spec("A new note is in the inbox", {
+    given: d.NoteCreated({ noteId: "note-1", text: "Call the plumber" }),
+    when: { status: "inbox" },
+    then: d.Inbox({ noteId: "note-1", text: "Call the plumber", status: "inbox" }),
+  })
   .spec("A filed note leaves the inbox", {
     given: [
       d.NoteCreated({ noteId: "note-1", text: "Call the plumber" }),

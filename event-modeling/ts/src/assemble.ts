@@ -251,59 +251,24 @@ function identify(drafts: SliceData[]): void {
 }
 
 /**
- * Every `m.slice().view()` of a view is one slice: the first, where it is drawn, which chapter it
- * joins and who sees it, built from the events of all of them and specified by all their
- * specifications.
- * What a later call says about where or how it is drawn would be lost, so it is reported.
+ * A view is built by one slice, so its columns are checked where they are written. A later slice of
+ * it is reported and left out, so nothing else is said about it.
  */
 function oneSlicePerView(drafts: SliceData[], fail: Fail): SliceData[] {
-  const calls = new Map<DeclData, SliceData[]>()
-  for (const s of drafts) if (s.view) calls.set(s.view, [...(calls.get(s.view) ?? []), s])
-  return drafts.flatMap((s) => {
-    const all = s.view && calls.get(s.view)
-    if (!all) return [s]
-    if (all[0] !== s) return []
-    const merged = {
-      ...s,
-      events: all.flatMap((c) => c.events),
-      tests: all.flatMap((c) => c.tests),
-      failed: all.flatMap((c) => c.failed ?? []),
-    }
-    for (const later of all.slice(1)) for (const m of drawnElsewhere(s, later)) fail(m, merged)
-    return [merged]
+  const built = new Set<DeclData>()
+  return drafts.filter((s) => {
+    if (!s.view) return true
+    if (!built.has(s.view)) return built.add(s.view)
+    const name = s.view.name ?? ""
+    fail(
+      error({
+        message: `${name}: built by two slices. Move the second's events and specifications into the first.`,
+        ui: `${words(name)}: built by two slices`,
+        element: name,
+      }),
+    )
+    return false
   })
-}
-
-/** What a later `.view()` of the first's view says differently about drawing it. */
-function drawnElsewhere(first: SliceData, later: SliceData): Message[] {
-  const rm = first.view?.name ?? ""
-  const chapter = (s: SliceData) => s.chapters.map((c) => c.name).join(" and ") || undefined
-  const actors = (s: SliceData) => s.actors.map((a) => a.name).join(" and ") || undefined
-  const method = (s: SliceData) => s.service && `${s.service.service.name}/${s.service.method}`
-  const context = (s: SliceData) => (s.context ? Object.keys(s.context).join(", ") : undefined)
-  const quoted = (text: string | undefined) => (text === undefined ? undefined : show(text))
-  const notes = (s: SliceData) => s.notes?.map((n) => show(n.text)).join(" and ")
-  const differs: [string | undefined, string | undefined, string, string][] = [
-    [chapter(later), chapter(first), "chapter", "chapter"],
-    [quoted(later.name), quoted(first.name ?? rm), "name", "the name"],
-    [actors(later), actors(first), "actor", "actor"],
-    [later.screen?.name, first.screen?.name, "screen", "screen"],
-    [method(later), method(first), "method", "method"],
-    [context(later), context(first), "context", "context"],
-    [notes(later), notes(first), "note", "the note"],
-  ]
-  return differs.flatMap(([said, kept, what, says]) =>
-    said === undefined || said === kept
-      ? []
-      : [
-          error({
-            message: `${rm}: a later .view() says ${says} ${said}; the first says ${kept === undefined ? `no ${what}` : `${says} ${kept}`}. Remove it, or move the first.`,
-            ui: `${words(rm)}: its slices disagree on its ${what}`,
-            element: rm,
-            slice: first.id ?? "",
-          }),
-        ],
-  )
 }
 
 /** The machine of ours declared first, if any. */
@@ -972,10 +937,6 @@ function checkSpecs({ slice, where }: Located, fail: Fail): void {
       )
     }
   }
-}
-
-function show(value: unknown): string {
-  return JSON.stringify(value)
 }
 
 /** A screen is drawn in its actors' lanes. */

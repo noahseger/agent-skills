@@ -707,6 +707,7 @@ The compiler catches:
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
 | `.key()` | Only a view's field takes it, so `.query()` can count the rows a filter picks. On an event's or a command's field it is an error: `id: only a view has key columns. Remove .key().` |
 | `.service()` on a state view | It names the method. |
+| a state view's `.spec()` | It waits for every column of the view: one that no event carries and no mapping sets is an error, `TodoList.itemCount: no source. Add .event() with an event that carries itemCount, or set it in a mapping.` |
 | `.spec()` | `when` is the slice's command, or a state view's context values; an automation's or a translation's may leave it out only with `then: []`. `then` is its events, or the rows of the view a state view shows, and strings that describe an outcome; `reject` replaces `then`, and a state view has none. The values have their fields' types; a oneOf holds exactly one case. |
 
 Assembly catches the rest. Each finding is an error when data is wrong or has no source, and a
@@ -721,7 +722,8 @@ title has no source`.
 |---|---|
 | A `d.Name` nothing declares: the diagram draws the call without it | `d.d.ts` can be older than the model, and `em json` runs the model without `tsc`. |
 | A name declared twice, such as `ListCreated`, other than a stream, an External System or a chapter | `d.d.ts` types the name as each of its declarations at once, so every use compiles. |
-| A column no event of the view's `m.slice().view()` calls writes | The calls can be in several modules. |
+| A column no event of a state view writes, when the slice has no `.spec()` | Only `.spec()` checks the columns: a chain has no last call. |
+| A view built by two slices | The slices can be in several modules. |
 | An optional field no slice fills | Same. |
 | A slice with no command, or no event | An incomplete slice compiles, so the diagram can draw it while you write it. |
 | A command field that reaches no event of its slice, ours or external: none carries it by name, maps it or generates from it, and no later query filters by it | The compiler checks each event's mapping on its own, not against the slice's other events. |

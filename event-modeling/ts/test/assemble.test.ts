@@ -1440,138 +1440,25 @@ test("a screen no one sees is a warning, and one no slice names is storming, wit
   ])
 })
 
-test("every m.slice().view() of a view is one slice: its events in, its screen out, drawn where the first is", () => {
-  fixture("Table")
-  m.view("Table", { id: t.string().key(), name: t.string(), status: t.string() })
-  m.command("Archive", { id: t.string() })
-  m.event("Archived", { id: t.string() })
-  const archive = m
-    .slice()
-    .command(d.Archive)
-    .event(d.Archived)
-    .actor(d.User)
-    .service(d.Svc)
-    .spec("A list is archived", {
-      when: d.Archive({ id: "list-1" }),
-      then: d.Archived({ id: "list-1" }),
-    })
-  chapters({
-    Capture: [
-      create(),
-      m
-        .slice()
-        .view(d.Table)
-        .event(d.Created, () => ({ status: t.literal("open") }))
-        .actor(d.User)
-        .service(d.Svc, "Get")
-        .spec("A new list is open", {
-          given: d.Created(list),
-          then: d.Table({ ...list, status: "open" }),
-        }),
-    ],
-    Tidy: [archive],
-  })
-  m.slice()
-    .view(d.Table)
-    .event(d.Archived, () => ({ status: t.literal("archived") }))
-    .actor(d.User)
-    .service(d.Svc, "Get")
-    .spec("An archived list is archived", {
-      given: [d.Created(list), d.Archived({ id: "list-1" })],
-      then: d.Table({ ...list, status: "archived" }),
-    })
-  const feed = feedOf([{ default: m.model("x") }])
+test("a view built by two slices is an error, so its columns are checked where they are written", () => {
+  fixture()
+  chapters({ Ch: [create(), view(), view()] })
+  const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
-    drawn(feed).chapters.map((c) => c.slices.map((s) => s.name)),
-    [["Create", "Table"], ["Archive"]],
-  )
-  const table = feed.model.slices.filter((s) => s.sliceType === "STATE_VIEW")
-  assert.deepEqual(
-    table.map((s) => [
-      s.context,
-      s.events.map((e) => e.title),
-      s.readmodels.map((r) => `${r.service}/${r.apiEndpoint}`),
-      s.screens.map((e) => e.title),
-      s.specifications.map((t) => t.title),
-    ]),
+    feed.errors?.map((m) => [m.message, m.ui]),
     [
       [
-        "Capture",
-        ["Created", "Archived"],
-        ["Svc/Get"],
-        ["Get"],
-        ["A new list is open", "An archived list is archived"],
+        "Table: built by two slices. Move the second's events and specifications into the first.",
+        "Table: built by two slices",
       ],
     ],
   )
 })
 
-test("a later .view() is read with the context its first gives, so it says it once", () => {
+test("a column no event of the view's slice writes is reported", () => {
   fixture("Table")
   m.view("Table", { id: t.string().key(), name: t.string(), status: t.string() })
-  m.event("Archived", { id: t.string() })
-  const open = m
-    .slice()
-    .view(d.Table)
-    .event(d.Created, () => ({ status: t.literal("open") }))
-    .context({ status: t.literal("open") })
-  const archived = m
-    .slice()
-    .view(d.Table)
-    .event(d.Archived, () => ({ status: t.literal("archived") }))
-    .spec("An archived list leaves the open lists", {
-      given: [d.Created(list), d.Archived({ id: "list-1" })],
-      when: { status: "open" },
-      then: [],
-    })
-  chapters({ Ch: [create(), open, archived] })
-  const feed = feedOf([{ default: m.model("x") }], { partial: true })
-  assert.deepEqual(
-    feed.errors?.filter((m) => m.element === "Table"),
-    [],
-  )
-})
-
-test("a later .view() that says where or how to draw the slice is an error", () => {
-  fixture()
-  m.actor("Admin", { icon: "admin" })
-  m.screen("Lock")
-  chapters({ Capture: [create(), view()], Tidy: [] })
-  m.slice("Other")
-    .view(d.Table)
-    .event(d.Created)
-    .chapter(d.Tidy)
-    .context({ name: t.string() })
-    .actor(d.Admin)
-    .screen(d.Lock)
-    .service(d.Svc, "List")
-    .note("Rebuilt nightly.")
-  const drawnAs = (rest: string) =>
-    `Table: a later .view() says ${rest}. Remove it, or move the first.`
-  const feed = feedOf([{ default: m.model("x") }], { partial: true })
-  assert.deepEqual(
-    feed.errors?.map((m) => m.message),
-    [
-      drawnAs("chapter Tidy; the first says chapter Capture"),
-      drawnAs('the name "Other"; the first says the name "Table"'),
-      drawnAs("actor Admin; the first says actor User"),
-      drawnAs("screen Lock; the first says no screen"),
-      drawnAs("method Svc/List; the first says method Svc/Get"),
-      drawnAs("context name; the first says no context"),
-      drawnAs('the note "Rebuilt nightly."; the first says no note'),
-    ],
-  )
-  assert.equal(feed.errors?.[0]?.ui, "Table: its slices disagree on its chapter")
-  assert.deepEqual(
-    feed.warnings?.map((m) => m.message),
-    ["Tidy: no slices. Add .chapter(d.Tidy) to one."],
-  )
-})
-
-test("a column no m.slice().view() of the view writes is reported once", () => {
-  fixture("Table")
-  m.view("Table", { id: t.string().key(), name: t.string(), status: t.string() })
-  chapters({ Ch: [create(), view(), view()] })
+  chapters({ Ch: [create(), view()] })
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.messages?.map((m) => m.message),
@@ -1581,7 +1468,7 @@ test("a column no m.slice().view() of the view writes is reported once", () => {
   )
 })
 
-test("a single file written top to bottom extends an earlier view in a later chapter", async () => {
+test("a single file written top to bottom builds a view in a later chapter than its first event", async () => {
   const json = await assemble(here("./fixtures/top-to-bottom"))
   assert.equal(json.messages, undefined)
   assert.equal(json.loose, undefined)

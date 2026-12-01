@@ -721,7 +721,7 @@ export interface Start {
     command: Single<N, AnyCommand>,
   ): Commanded<Own<N>, FieldsOf<N>, "change">
   /** State view: the view its events build. */
-  view<N extends object>(view: Single<N, AnyView>): Viewing<FieldsOf<N>, ContextOf<N>>
+  view<N extends object>(view: Single<N, AnyView>): Viewing<FieldsOf<N>, ContextOf<N>, NameOf<N>>
   /** Automation: an event of ours as it happens, or each row of a view it polls. */
   automation<N extends object>(
     trigger: N extends ExternalEvent
@@ -829,18 +829,41 @@ type Projected<R extends Fields, N> = N extends ExternalEvent
     ? Single<N, AnyEvent>
     : Unfit<NameOf<N>, Misfit<FieldsOf<N>, R>>
 
-/** A state view's mapping: `c` holds only its event, and it sets columns. */
-type ViewMapping<R extends Fields, N> = (
+/** A state view's mapping: `c` holds only its event, and `O` is the columns it sets, no others. */
+type ViewMapping<R extends Fields, N, O> = (
   c: { [P in NameOf<N>]: FieldsOf<N> },
-) => Out<R, Misfit<FieldsOf<N>, R>>
+) => O & Out<R, Misfit<FieldsOf<N>, R>> & { [K in Exclude<keyof O, keyof R>]: never }
 
-/** The view is known; no event builds it yet. */
-export interface Viewing<R extends Fields, Q extends Fields = Record<never, never>>
-  extends Showing,
+/** The columns event `N` fills: those it carries, its timestamp, and those its mapping sets. */
+type Fills<R extends Fields, N, O = Record<never, never>> = keyof R &
+  (keyof FieldsOf<N> | keyof O | "timestamp") &
+  string
+
+/**
+ * The instruction for each column of view `V` outside `S`, or never. A view of no known name,
+ * declared rather than started, is not checked.
+ */
+type Unbuilt<V extends string, R extends Fields, S extends string> = string extends V
+  ? never
+  : Unfilled<V, Exclude<keyof R & string, S>>
+
+type Unfilled<V extends string, K extends string> = K extends string
+  ? `${V}.${K}: no source. Add .event() with an event that carries ${K}, or set it in a mapping.`
+  : never
+
+/** The view is known; no event builds it yet. `S` is the columns its events fill. */
+export interface Viewing<
+  R extends Fields,
+  Q extends Fields = Record<never, never>,
+  V extends string = string,
+> extends Showing,
     Gate<"no event. Add .event() before .spec()."> {
   /** An event that builds it. Each projects on its own, so a mapping reads only its event. */
-  event<N extends object>(event: Projected<R, N>): Viewed<R, Q>
-  event<N extends object>(event: Single<N, AnyEvent>, map: ViewMapping<R, N>): Viewed<R, Q>
+  event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, Fills<R, N>>
+  event<N extends object, O>(
+    event: Single<N, AnyEvent>,
+    map: ViewMapping<R, N, O>,
+  ): Viewed<R, Q, V, Fills<R, N, O>>
 }
 
 /**
@@ -852,13 +875,22 @@ export type ViewSpec<Q extends Fields, R extends Fields> = {
   then: OneOrMany<Example<"view", R> | string>
 } & ([keyof Q] extends [never] ? { when?: never } : { when: Row<Q> })
 
-/** A complete state view: the view and at least one event. */
-export interface Viewed<R extends Fields, Q extends Fields> extends Showing {
-  event<N extends object>(event: Projected<R, N>): Viewed<R, Q>
-  event<N extends object>(event: Single<N, AnyEvent>, map: ViewMapping<R, N>): Viewed<R, Q>
+/** A complete state view: the view and at least one event. Its specification waits for every column. */
+export interface Viewed<R extends Fields, Q extends Fields, V extends string, S extends string>
+  extends Showing {
+  event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, S | Fills<R, N>>
+  event<N extends object, O>(
+    event: Single<N, AnyEvent>,
+    map: ViewMapping<R, N, O>,
+  ): Viewed<R, Q, V, S | Fills<R, N, O>>
   /** The fields it is read with, each filtering by equality on its column; without them, none. */
-  context<F extends Fields>(fields: F): Viewed<R, F>
-  spec(name: string, spec: ViewSpec<Q, R> | (() => ViewSpec<Q, R>)): this
+  context<F extends Fields>(fields: F): Viewed<R, F, V, S>
+  spec(
+    name: string,
+    spec: [Unbuilt<V, R, S>] extends [never]
+      ? ViewSpec<Q, R> | (() => ViewSpec<Q, R>)
+      : Unbuilt<V, R, S>,
+  ): this
 }
 
 function many<T>(clauses: OneOrMany<T> | undefined): T[] {
@@ -1028,7 +1060,7 @@ function chain(data: SliceData, context: Context, scope: InScope) {
     },
     // A function runs at assembly, after every module, so its examples may be declared below it.
     spec: (name: string, spec: AnySpec | (() => AnySpec)) => {
-      // A later .view() of a view is the first's slice, read with the first's context.
+      // The slice's context, which a .context() after this call gives.
       const context =
         data.view && (data.context ?? [...DRAFTS].find((s) => s.view === data.view)?.context)
       const view = data.view ? { ...data, ...(context && { context }) } : undefined

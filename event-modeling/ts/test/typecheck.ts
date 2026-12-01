@@ -2,7 +2,7 @@
 // error stops happening, so this file is the test: a check is only real while
 // its line refuses to compile. No formatter may touch this file: a directive
 // binds to the next line, and moving a call off that line disarms the check.
-import { type Commanded, d, m, type Start, t, type Triggered, type Viewing } from "#em"
+import { type Commanded, d, m, type Start, t, type Triggered, type Viewed, type Viewing } from "#em"
 
 // The declarations are in typecheck/model.ts, and typecheck/generated/d.d.ts types d.
 
@@ -471,11 +471,16 @@ m.slice().automation(d.ListCreated).command(d.NameList).event(d.ListCreated).spe
 // @ts-expect-error a rejection is written in the specification, not declared on m
 m.reject
 
+// @ts-expect-error no event fills TodoList's itemCount
+m.slice().view(d.TodoList).event(d.ListCreated).spec("x", { then: [] })
+declare const unbuilt: Viewed<typeof d.TodoList.__fields, {}, "TodoList", "listId" | "name">
+const column: Parameters<typeof unbuilt.spec>[1] = "TodoList.itemCount: no source. Add .event() with an event that carries itemCount, or set it in a mapping."
+
 // @ts-expect-error a state view's when is its context's values, never a command
-m.slice().view(d.TodoList).event(d.ListCreated).spec("x", { given: d.ListCreated({ listId: "l-1" }), when: d.CreateList({}), then: d.TodoList({}) })
+m.slice().view(d.TodoList).event(d.ListCreated, () => ({ itemCount: t.literal(0) })).spec("x", { given: d.ListCreated({ listId: "l-1" }), when: d.CreateList({}), then: d.TodoList({}) })
 
 // A state view's when is its context's values; its then, rows of the view it shows.
-const inbox = m.slice().view(d.TodoList).event(d.ListCreated).context({ name: t.string() })
+const inbox = m.slice().view(d.TodoList).event(d.ListCreated, () => ({ itemCount: t.literal(0) })).context({ name: t.string() })
 
 // @ts-expect-error name is a string
 inbox.spec("x", { when: { name: 1 }, then: [] })
@@ -487,9 +492,9 @@ inbox.spec("x", { when: { name: "a", nope: 1 }, then: [] })
 inbox.spec("x", { then: [] })
 
 // @ts-expect-error a state view with no context has no when
-m.slice().view(d.TodoList).event(d.ListCreated).spec("x", { when: { name: "a" }, then: [] })
+m.slice().view(d.TodoList).event(d.ListCreated, () => ({ itemCount: t.literal(0) })).spec("x", { when: { name: "a" }, then: [] })
 
-// A later state view of a view is read with the context its first gives, said once.
+// A state view is read with the context it gives.
 m.slice().view(d.Drafts).event(d.ItemShared, (c) => ({ text: m.generate(c.ItemShared) })).spec("x", { when: { listId: "l-1" }, then: [] })
 
 // @ts-expect-error so it is asked with the context's values
@@ -592,7 +597,7 @@ inbox.spec("x", { given: [d.ListCreated({ listId: "l-1", name: "a" }), d.ItemAdd
 // then may describe an outcome its examples cannot show.
 create.spec("x", { when: d.CreateList({ listId: "l-1" }), then: ["The list is new", d.ListCreated({ listId: "l-1" })] })
 inbox.spec("x", { when: { name: "a" }, then: "No list is named a" })
-m.slice().view(d.TodoList).event(d.ListCreated).spec("x", { given: d.ListCreated({ listId: "l-1" }), then: d.TodoList({ listId: "l-1" }) })
+m.slice().view(d.TodoList).event(d.ListCreated, () => ({ itemCount: t.literal(0) })).spec("x", { given: d.ListCreated({ listId: "l-1" }), then: d.TodoList({ listId: "l-1" }) })
 m.event("NoteKept", { noteId: t.string() }).stream(d.Notes)
 // A specification may be a function, and m.generate() is a value of any field's type.
 create.spec("x", () => { const listId = m.generate(); return { when: d.CreateList({ listId, name: m.generate() }), then: d.ListCreated({ listId }) } })
