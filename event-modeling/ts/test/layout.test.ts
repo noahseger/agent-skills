@@ -945,12 +945,16 @@ test("a loose declaration is a column after the story, with no heading, its card
 })
 
 // A message as the feed carries it, about an element in a slice.
-const said = (kind: Message["kind"], element: string, slice?: string, ui?: string): Message => ({
+const said = (
+  kind: Message["kind"],
+  element: string,
+  slice?: string,
+  message = `${element}: ${kind}.`,
+): Message => ({
   kind,
-  message: `${element}: ${kind}`,
+  message,
   element,
   ...(slice !== undefined && { slice }),
-  ...(ui !== undefined && { ui }),
 })
 
 test("the strongest message marks its slice, and its card in that slice only; one in no slice is the model's", () => {
@@ -996,9 +1000,14 @@ test("a slice's messages group under their element with its kind, errors first",
   ])
 })
 
-test("a message reads without the name its group shows, its fields cut out", () => {
+test("a message reads as its problem: not where it is, the name its group shows or the fix, and its fields cut out", () => {
   const unsourced = {
-    ...said("error", "ItemCompleted", "complete-item", "Item Completed: userId has no source"),
+    ...said(
+      "error",
+      "ItemCompleted",
+      "complete-item",
+      "Todo › CompleteItem  ItemCompleted: userId has no source. Add userId to a step before .event(), or set it in the mapping.",
+    ),
     fields: ["userId"],
   }
   assert.deepEqual(wording(unsourced), [
@@ -1006,19 +1015,22 @@ test("a message reads without the name its group shows, its fields cut out", () 
     { text: " has no source" },
   ])
   assert.deepEqual(
-    wording(said("warning", "ListDeleted", "delete-list", "List Deleted: missing specification")),
+    wording(
+      said(
+        "warning",
+        "ListDeleted",
+        "delete-list",
+        "Todo › DeleteList  ListDeleted: missing specification. Add a .spec whose then has ListDeleted(…).",
+      ),
+    ),
     [{ text: "missing specification" }],
   )
-  assert.deepEqual(wording(said("error", "", undefined, "A slice is empty")), [
-    { text: "A slice is empty" },
-  ])
-  // A feed from before the viewer's wording has only the terminal's.
-  const old = {
-    message: "Started: nothing records it.",
-    element: "Started",
-    kind: "warning" as const,
-  }
-  assert.deepEqual(wording(old), [{ text: "nothing records it." }])
+  assert.deepEqual(
+    wording(
+      said("warning", "", undefined, "index.ts:3  A slice is empty. Start it with .command()."),
+    ),
+    [{ text: "A slice is empty" }],
+  )
 })
 
 test("E visits the model's errors, then each slice with an error in order, and wraps; Shift-E goes back; W does the same for warnings", () => {

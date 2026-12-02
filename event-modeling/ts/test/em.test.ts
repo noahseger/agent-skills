@@ -18,6 +18,15 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
+import type { Message } from "../src/types.ts"
+import { wording } from "../viewer/src/layout.ts"
+
+/** What the viewer shows of a message. */
+const ui = (m: Parameters<typeof wording>[0]) =>
+  wording(m)
+    .map((p) => p.text)
+    .join("")
+
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const EXAMPLE = here("../examples/todo-app")
 
@@ -275,7 +284,7 @@ m.slice().view(d.Listing).event(d.Started).service(d.Board, "List").chapter(d.Ch
   assert.equal(board, undefined)
   assert.match(
     run.stderr,
-    /Skipped .*board\/v1\/board\.proto: Board has 1 error:\nListing\.name \(Ch › Listing\): no source\./,
+    /Skipped .*board\/v1\/board\.proto: Board has 1 error:\nCh › Listing {2}Listing: name has no source\./,
   )
 })
 
@@ -480,22 +489,22 @@ export default m.model("Chess")
   const server = await view(dir)
   try {
     const { errors = [] } = (await (await fetch(`${server.url}/model.json`)).json()) as {
-      errors?: { message: string; ui?: string; element: string; slice?: string }[]
+      errors?: Message[]
     }
     assert.deepEqual(
       errors
         .filter((m) => m.message.includes("white"))
-        .map((m) => [m.message, m.ui, m.element, m.slice]),
+        .map((m) => [m.message, ui(m), m.element, m.slice]),
       [
         [
           "index.ts:10  GameStarted: white has no source. Add white to a step before .event(), or set it in the mapping.",
-          "Game Started: white has no source",
+          "white has no source",
           "GameStarted",
           "start-game",
         ],
         [
           "index.ts:11  Started: white has no source. Add white to a step before .event(), or set it in the mapping.",
-          "Started: white has no source",
+          "white has no source",
           "Started",
           "begin",
         ],
@@ -587,20 +596,20 @@ export default m.model("Fix")
     const { errors = [], warnings = [] } = (await (
       await fetch(`${server.url}/model.json`)
     ).json()) as {
-      errors?: { message: string; ui?: string }[]
-      warnings?: { message: string; ui?: string }[]
+      errors?: Message[]
+      warnings?: Message[]
     }
     // A slice still being written is unfinished, not wrong.
     assert.deepEqual(
-      warnings.filter((m) => m.message.startsWith("index.ts:")).map((m) => m.ui),
+      warnings.filter((m) => m.message.startsWith("index.ts:")).map((m) => ui(m)),
       ["A slice has no event"],
     )
     assert.deepEqual(
-      errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, m.ui]),
+      errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, ui(m)]),
       [
         [
           "index.ts:9  Table: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.",
-          "Table: query doesn't say which rows",
+          "query doesn't say which rows",
         ],
         [
           `index.ts:10  A state view's method has no name. Write .service(d.Api, "ListX").`,
@@ -608,11 +617,11 @@ export default m.model("Fix")
         ],
         [
           "index.ts:13  Scheduled: comes from outside. Start its slice with .translation(d.Scheduled).",
-          "Scheduled: comes from outside",
+          "comes from outside",
         ],
         [
           "index.ts:17  Titles: name comes from Rename and Names. Map it.",
-          "Titles: name comes from Rename and Names",
+          "name comes from Rename and Names",
         ],
         [
           "index.ts:18  A step names no declaration. Pass a command as d.Name.",

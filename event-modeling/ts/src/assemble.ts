@@ -31,7 +31,6 @@ import {
   taken,
   unique,
   WRITTEN,
-  words,
 } from "./types.ts"
 
 export type { Assembled, Feed, Message }
@@ -138,7 +137,6 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
     fail(
       warning({
         message: `${name}: no slices. Add .chapter(d.${name}) to one.`,
-        ui: `${words(name)}: empty`,
         element: "",
       }),
     )
@@ -149,7 +147,6 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
       fail(
         warning({
           message: `${name}: no events. Add .stream(d.${name}) to one.`,
-          ui: `${words(name)}: empty`,
           element: name,
         }),
       )
@@ -160,7 +157,6 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
       fail(
         warning({
           message: `${d.name}: no stream. Add .stream() where it's declared, with the stream it belongs to.`,
-          ui: `${words(d.name ?? "")}: no stream`,
           element: d.name ?? "",
         }),
       )
@@ -183,7 +179,6 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
       fail(
         warning({
           message: `${name}: ${gap[0]}. ${gap[1]}`,
-          ui: `${words(name)}: ${gap[0]}`,
           element: name,
         }),
       )
@@ -207,18 +202,13 @@ function make(): void {
     for (const [method, args] of calls) {
       try {
         const call = step[method]
-        if (!call) throw new Misstep("", "", `no such step .${method}().`, `unknown step ${method}`)
+        if (!call) throw new Misstep("", `There is no step .${method}().`)
         step = call(...args)
       } catch (error) {
         failed.push(
           error instanceof Misstep
             ? error
-            : new Misstep(
-                "",
-                "",
-                String(error instanceof Error ? error.message : error),
-                "a step failed",
-              ),
+            : new Misstep("", String(error instanceof Error ? error.message : error)),
         )
       }
     }
@@ -263,7 +253,6 @@ function oneSlicePerView(drafts: SliceData[], fail: Fail): SliceData[] {
     fail(
       error({
         message: `${name}: built by two slices. Move the second's events and specifications into the first.`,
-        ui: `${words(name)}: built by two slices`,
         element: name,
       }),
     )
@@ -359,7 +348,6 @@ function nameDeclarations(
       conflict(
         error({
           message: `${name}: declared twice, at ${at(where, dir)} and ${at(again, dir)}. Keep one.`,
-          ui: `${words(name)}: declared twice`,
           element: name,
         }),
       )
@@ -378,12 +366,10 @@ function nameDeclarations(
     } catch (thrown) {
       if (!(thrown instanceof Misstep)) throw thrown
       // What names nothing is the lane's; what is not a declaration, the event's.
-      const lead = thrown.lead === "" ? (e.name ?? "") : thrown.lead
       fail(
         error({
-          message: `${lead}: ${thrown.rest}`,
-          ui: `${words(thrown.element || (e.name ?? ""))}: ${thrown.problem}`,
-          element: thrown.element,
+          message: thrown.element === "" ? `${e.name}: ${thrown.message}` : thrown.message,
+          element: thrown.element || (e.name ?? ""),
         }),
       )
       return undefined
@@ -401,7 +387,6 @@ function nameDeclarations(
       conflict(
         error({
           message: `${e.name}: in stream ${stream.name} and system ${system.name}. Keep one: .stream() for ours, .external() for theirs.`,
-          ui: `${words(e.name ?? "")}: in a stream and an External System`,
           element: e.name ?? "",
         }),
       )
@@ -426,7 +411,6 @@ function chapterOf(slice: SliceData, conflict: Fail): string | undefined {
     conflict(
       error({
         message: `${where}: joins ${names.join(" and ")}. Keep one .chapter().`,
-        ui: `${words(where)}: in two chapters`,
         element: "",
         slice: slice.id ?? "",
       }),
@@ -507,12 +491,12 @@ interface Located {
   line?: string
 }
 
-/** What a terminal line about `name`, found in a slice, leads with: `Name (where)`, or else, for the slice's own heading, `where`. */
+/**
+ * What a line about `name`, found in a slice, leads with: where, then `Name`, before `: problem.
+ * Fix.`; or, for the slice's own heading, where alone.
+ */
 const lead = (name: string | undefined, { slice, where }: Located) =>
-  name === slice.name ? where : `${name} (${where})`
-
-/** What a viewer line about the slice itself leads with: its heading as words. */
-const titled = ({ slice, where }: Located) => words(slice.name ?? where)
+  name === slice.name ? where : `${where}  ${name}`
 
 function check(
   chapters: Assembled["chapters"],
@@ -554,7 +538,6 @@ function checkCore(at: Located, fail: Fail): void {
     fail(
       warning({
         message: `${where}: ${problem}. ${fix}`,
-        ui: `${titled(at)}: ${problem}`,
         element: "",
         slice: slice.id ?? "",
       }),
@@ -571,7 +554,6 @@ function checkCore(at: Located, fail: Fail): void {
     fail(
       error({
         message: `${where}: no event. Add .event() after ${command ? `.command(d.${command.decl.name})` : `.view(d.${view?.name})`}.`,
-        ui: `${titled(at)}: no event`,
         element: "",
         slice: slice.id ?? "",
       }),
@@ -581,7 +563,6 @@ function checkCore(at: Located, fail: Fail): void {
     fail(
       error({
         message: `${lead(view.name, at)}: method has no name. Write .service(d.${slice.service.service.name}, "List${view.name}").`,
-        ui: `${words(view.name ?? "")}: method has no name`,
         element: view.name ?? "",
         slice: slice.id ?? "",
       }),
@@ -591,11 +572,10 @@ function checkCore(at: Located, fail: Fail): void {
 /** A call that threw is drawn as no call, and what it threw is an error. */
 function checkFailed(at: Located, fail: Fail): void {
   const { slice, where } = at
-  for (const { element, lead, rest, problem } of slice.failed ?? [])
+  for (const { element, message } of slice.failed ?? [])
     fail(
       error({
-        message: lead === "" ? `${where}: ${rest}` : `${lead} (${where}): ${rest}`,
-        ui: `${element === "" ? titled(at) : words(element)}: ${problem}`,
+        message: `${where}  ${message}`,
         element,
         slice: slice.id ?? "",
       }),
@@ -612,8 +592,7 @@ function checkThrown(at: Located, fail: Fail): void {
     const generated = threw.startsWith("m.generate()")
     fail(
       error({
-        message: `${lead(decl.name, at)}: ${generated ? "" : "mapping threw: "}${threw}`,
-        ui: `${words(decl.name ?? "")}: ${generated ? "generated from something that isn't a field" : "mapping failed"}`,
+        message: `${lead(decl.name, at)}: ${generated ? "generated from something that isn't a field" : "mapping failed"}. ${generated ? "" : "It threw: "}${threw}`,
         element: decl.name ?? "",
         slice: at.slice.id ?? "",
       }),
@@ -678,12 +657,11 @@ function checkGenerated({ slice, where }: Located, fail: Fail): void {
   for (const { decl, mapping } of flows(slice)) {
     const name = decl.name ?? ""
     for (const [field, s] of Object.entries(mapping)) {
-      const target = `${name}.${field} (${where})`
+      const target = `${where}  ${name}: ${field}`
       if ("built" in s)
         fail(
           error({
-            message: `${target}: computed in the mapping. Set it to a source field, a t.literal(), or m.generate() with what it is made from.`,
-            ui: `${words(name)}: ${field} is computed`,
+            message: `${target} is computed in the mapping. Set it to a source field, a t.literal(), or m.generate() with what it is made from.`,
             element: name,
             slice: slice.id ?? "",
           }),
@@ -691,8 +669,7 @@ function checkGenerated({ slice, where }: Located, fail: Fail): void {
       else if (from && decl === slice.command?.decl && "generate" in s)
         fail(
           error({
-            message: `${target}: an automation can't generate it. Add ${field} to ${from.name} or a view it queries, or generate it in an event ${name} records.`,
-            ui: `${words(name)}: ${field} has no source`,
+            message: `${target} has no source: an automation can't generate it. Add ${field} to ${from.name} or a view it queries, or generate it in an event ${name} records.`,
             element: name,
             slice: slice.id ?? "",
           }),
@@ -730,8 +707,7 @@ function checkFilled({ slice, where }: Located, fail: Fail): void {
       if (!sources.includes(field))
         fail(
           error({
-            message: `${name}.${field} (${where}): no source. ${fix(field)}`,
-            ui: `${words(name)}: ${field} has no source`,
+            message: `${where}  ${name}: ${field} has no source. ${fix(field)}`,
             element: name,
             slice: slice.id ?? "",
             fields: [field],
@@ -789,8 +765,7 @@ function checkRecorded({ slice, where, line }: Located, fail: Fail): void {
   for (const field of all.filter((f) => !recorded.includes(f)))
     fail(
       error({
-        message: `${line ? `${line}  ${name}.${field}` : `${name}.${field} (${where})`}: reaches no event. ${fix}`,
-        ui: `${words(name)}: ${field} is never recorded`,
+        message: `${line ?? where}  ${name}: ${field} is never recorded. ${fix}`,
         element: name,
         slice: slice.id ?? "",
         fields: [field],
@@ -820,8 +795,7 @@ function checkFilledSomewhere(located: Located[], fail: Fail): void {
     for (const field of optional(decl).filter((f) => !fields.has(f)))
       fail(
         error({
-          message: `${name}.${field}: no slice fills it. Add ${field} to ${to} ${name}, or set it in a mapping.`,
-          ui: `${words(name)}: ${field} has no source`,
+          message: `${name}: ${field} has no source. No slice fills it: add ${field} to ${to} ${name}, or set it in a mapping.`,
           element: name,
         }),
       )
@@ -842,7 +816,6 @@ function checkKeys(at: Located, fail: Fail): void {
           message:
             `${lead(name, at)}: doesn't say which ${view.name} row. ` +
             `Give it ${missing.join(" and ")}, or set ${missing.length > 1 ? "them" : "it"} in its mapping.`,
-          ui: `${words(name)}: missing the ${words(view.name ?? "")} key`,
           element: name,
           slice: at.slice.id ?? "",
         }),
@@ -858,8 +831,7 @@ function checkStored(at: Located, fail: Fail): void {
     if (decl.external)
       fail(
         error({
-          message: `${lead(decl.name, at)}: ${decl.external.name}'s, not stored, so it can't build ${view.name}. Translate it into an event of ours, then project that.`,
-          ui: `${words(decl.name ?? "")}: not stored`,
+          message: `${lead(decl.name, at)}: not stored, so it can't build ${view.name}. Translate it into an event of ours, then project that.`,
           element: decl.name ?? "",
           slice: at.slice.id ?? "",
         }),
@@ -878,7 +850,6 @@ function checkCovered(at: Located, fail: Fail): void {
     fail(
       warning({
         message: `${lead(decl.name, at)}: missing specification. Add a .spec whose ${clause} has ${decl.name}(…).`,
-        ui: `${words(decl.name ?? "")}: missing specification`,
         element: decl.name ?? "",
         slice: slice.id ?? "",
       }),
@@ -892,7 +863,6 @@ function checkCovered(at: Located, fail: Fail): void {
     fail(
       warning({
         message: `${at.where}: missing specification. Add a .spec whose when is ${slice.command.decl.name}(…).`,
-        ui: `${titled(at)}: missing specification`,
         element: "",
         slice: slice.id ?? "",
       }),
@@ -919,8 +889,7 @@ function checkSpecs({ slice, where }: Located, fail: Fail): void {
     if (t.threw !== undefined)
       fail(
         error({
-          message: `"${t.name}" (${where}): threw: ${t.threw}`,
-          ui: `"${t.name}": didn't run`,
+          message: `${where}  "${t.name}": didn't run. It threw: ${t.threw}`,
           element: "",
           slice: slice.id ?? "",
         }),
@@ -929,8 +898,7 @@ function checkSpecs({ slice, where }: Located, fail: Fail): void {
       const name = decl.name ?? ""
       fail(
         error({
-          message: `${path === "" ? name : `${name}.${path}`} in "${t.name}" (${where}): ${message}`,
-          ui: `${words(name)}: ${path} isn't valid in "${t.name}"`,
+          message: `${where}  ${name}: ${path === "" ? "" : `${path} `}isn't valid in "${t.name}". ${message}`,
           element: name,
           slice: slice.id ?? "",
         }),
@@ -946,7 +914,6 @@ function checkSeen(at: Located, fail: Fail): void {
     fail(
       warning({
         message: `${lead(screen.name, at)}: no one sees it. Add .actor() for who does.`,
-        ui: `${words(screen.name ?? "")}: no one sees it`,
         element: screen.name ?? "",
         slice: id ?? "",
       }),
@@ -973,8 +940,8 @@ function checkConnected(located: Located[], built: Built, fail: Fail): void {
     for (const r of [...slice.reads.map((q) => q.decl), slice.polls]) if (r) read.add(r)
   }
   const consumed = new Set([...reacting.keys(), ...assuming.keys()])
-  /** `name (where, …)`. */
-  const found = (name: string, at: Located[]) => `${name} (${at.map((a) => a.where).join(", ")})`
+  /** `where, …  Name`. */
+  const found = (name: string, at: Located[]) => `${at.map((a) => a.where).join(", ")}  ${name}`
   for (const at of located) {
     const { slice, where } = at
     // tsc rejects these too, but the CLI does not run tsc, and without this a
@@ -1021,7 +988,6 @@ function checkConnected(located: Located[], built: Built, fail: Fail): void {
       fail(
         warning({
           message,
-          ui: `${words(d.name ?? "")}: unused`,
           element: d.name ?? "",
           slice: slice.id ?? "",
         }),
@@ -1047,7 +1013,6 @@ function checkConnected(located: Located[], built: Built, fail: Fail): void {
         fail(
           error({
             message: `${lead(r.name, at)}: nothing builds it. Add a state view: m.slice().view(d.${r.name}).event(d.Event).`,
-            ui: `${words(r.name ?? "")}: nothing builds it`,
             element: r.name ?? "",
             slice: slice.id ?? "",
           }),
@@ -1067,13 +1032,11 @@ function checkConnected(located: Located[], built: Built, fail: Fail): void {
       e.external
         ? warning({
             message: `${found(name, at)}: nothing translates it. Add .translation(d.${name}).`,
-            ui: `${words(name)}: nothing translates it`,
             element: name,
             slice,
           })
         : error({
             message: `${found(name, at)}: nothing records it. Add .event(d.${name}) to the slice that causes it.`,
-            ui: `${words(name)}: nothing records it`,
             element: name,
             slice,
           }),
@@ -1094,8 +1057,7 @@ function checkMethods(located: Located[], conflict: Fail): void {
     else
       conflict(
         error({
-          message: `${method} (${where}): already used by ${first}. Name this one with .service(d.${service}, "Name").`,
-          ui: `${words(service)}: ${words(name)} used twice`,
+          message: `${where}  ${service}: ${name} is used twice, also by ${first}. Name this one with .service(d.${service}, "Name").`,
           element: service,
           slice: slice.id ?? "",
         }),

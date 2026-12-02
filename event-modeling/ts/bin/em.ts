@@ -195,7 +195,6 @@ async function reload(path: string, types: Checker, cause = "Started"): Promise<
       {
         kind: "error",
         message: `Type check stopped: ${String(e)}`,
-        ui: "Type check stopped",
         element: "",
       },
     ])
@@ -230,7 +229,6 @@ function readSpec(path: string): Feed {
     ({ at, problem }): Message => ({
       kind: "error",
       message: `${basename(path)} ${at}: ${problem}`,
-      ui: `${basename(path)}: ${at} ${problem}`,
       element: "",
     }),
   )

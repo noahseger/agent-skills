@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path"
 import { API, type Diagnostic, DiagnosticCategory, type Snapshot } from "typescript/unstable/async"
 
 import { typesOf } from "./registry.ts"
-import { type Message, words } from "./types.ts"
+import type { Message } from "./types.ts"
 
 export interface Checker {
   /** Every compiler error in the model, one line each. */
@@ -86,7 +86,6 @@ export function checker(path: string): Checker {
           lines.push({
             kind: "error",
             message: `${early.join(", ")}: used above ${many ? "their declarations" : "its declaration"} in ${relative(root, file)}. Move ${many ? "them" : "it"} up.`,
-            ui: `${early.join(", ")}: used before ${many ? "they're" : "it's"} declared`,
             element: "",
           })
         for (const d of errors)
@@ -185,7 +184,6 @@ function instruction(message: string, element: string, problem: string): Message
     kind: UNFINISHED.includes(problem) ? "warning" : "error",
     message,
     element,
-    ui: element === "" ? problem : `${words(element)}: ${problem}`,
     ...(field !== undefined && { fields: [field] }),
   }
 }

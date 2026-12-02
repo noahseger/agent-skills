@@ -712,11 +712,12 @@ The compiler catches:
 
 Assembly catches the rest. Each finding is an error when data is wrong or has no source, and a
 warning when the model is unfinished but nothing is wrong, such as a missing specification or a
-slice with no command yet. A slice with no event is an error: what its command takes in goes nowhere. Each names its element first, then its slice, and the
-fix: `ItemAdded.title (ListManagement › AddItem): no source. Add title to a step before .event(),
-or set it in the mapping.` A command field that reaches no event names instead, as the compiler
-does, the `file:line` its slice starts at. The diagram says the same without the code: `Item Added:
-title has no source`.
+slice with no command yet. A slice with no event is an error: what its command takes in goes nowhere.
+Each says where it is, then the same sentence a compiler error does, the element first, then the
+problem and its fix: `ListManagement › AddItem  ItemAdded: title has no source. Add title to a step
+before .event(), or set it in the mapping.` A command field that reaches no event says instead, as
+the compiler does, the `file:line` its slice starts at. The diagram shows the problem: `title has no
+source`, under the element's name.
 
 | What | Why the compiler cannot |
 |---|---|

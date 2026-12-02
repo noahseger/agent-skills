@@ -14,9 +14,16 @@ import {
 } from "../src/assemble.ts"
 import { toFeed } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
+import { wording } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
 import { type C, d, m } from "./loose.ts"
 import { layout } from "./measure.ts"
+
+/** What the viewer shows of a message. */
+const ui = (m: Parameters<typeof wording>[0]) =>
+  wording(m)
+    .map((p) => p.text)
+    .join("")
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -119,17 +126,16 @@ test("a declaration used in a slice that nothing declares is drawn without that 
     return [{ default: m.model("x") }]
   }
   const message = (where: string) =>
-    `d.Created (${where}): not declared. Declare it with m.event("Created", …).`
+    `${where}  Created: not declared. Declare it with m.event("Created", …).`
   const partial = feedOf(modules(), { partial: true })
   const undeclared = (slice: string) => ({
     kind: "error",
     message: message(`Ch › ${slice}`),
-    ui: "Created: not declared",
     element: "Created",
     slice: slice.toLowerCase(),
   })
   assert.deepEqual(
-    partial.errors?.filter((m) => m.message.includes("d.Created")),
+    partial.errors?.filter((m) => m.message.includes("Created: not declared")),
     [undeclared("Create"), undeclared("Table")],
   )
   assert.deepEqual(
@@ -153,7 +159,7 @@ test("an event field the command does not carry", () => {
   m.event("Created", { id: t.string(), name: t.string(), extra: t.string() })
   assert.throws(
     () => assembled([unspecified(), view()]),
-    /Created\.extra \(Ch › Create\): no source\. Add extra to a step before \.event\(\), or set it in the mapping\./,
+    /Ch › Create {2}Created: extra has no source\. Add extra to a step before \.event\(\), or set it in the mapping\./,
   )
 })
 
@@ -164,7 +170,7 @@ test("a model still being written draws with a field that has no value", () => {
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.equal(json.chapters[0]?.slices.length, 1)
   assert.ok(
-    json.messages?.some((m) => m.message.startsWith("Created.extra (Ch › Create): no source.")),
+    json.messages?.some((m) => m.message.startsWith("Ch › Create  Created: extra has no source.")),
   )
 })
 
@@ -196,12 +202,10 @@ test("an optional field no slice fills", () => {
     return [{ default: m.model("x") }]
   }
   const message =
-    "Created.extra: no slice fills it. Add extra to a command that records Created, or set it in a mapping."
+    "Created: extra has no source. No slice fills it: add extra to a command that records Created, or set it in a mapping."
   assert.throws(() => assembleModules(modules()), { message })
   const json = assembleModules(modules(), { partial: true })
-  assert.deepEqual(json.messages, [
-    { kind: "error", message, ui: "Created: extra has no source", element: "Created" },
-  ])
+  assert.deepEqual(json.messages, [{ kind: "error", message, element: "Created" }])
 })
 
 test("a mapping function fills what the command does not carry", () => {
@@ -410,8 +414,7 @@ test("an example Zod refuses is an error naming the spec and where in it, and th
     [
       {
         kind: "error",
-        message: `Cart.items[0].itemId in "lists" (Ch › Cart): Invalid input: expected string, received number`,
-        ui: `Cart: items[0].itemId isn't valid in "lists"`,
+        message: `Ch › Cart  Cart: items[0].itemId isn't valid in "lists". Invalid input: expected string, received number`,
         element: "Cart",
         slice: "cart",
       },
@@ -436,8 +439,7 @@ test("a specification written as a function runs at assembly, so its examples ma
     [
       {
         kind: "error",
-        message: `"A list is renamed" (Ch › Create): threw: renames is not defined`,
-        ui: `"A list is renamed": didn't run`,
+        message: `Ch › Create  "A list is renamed": didn't run. It threw: renames is not defined`,
         element: "",
         slice: "create",
       },
@@ -463,7 +465,7 @@ test("a command field no event records is an error where its slice is written, w
     return { default: m.model("x") }
   }
   const message =
-    /^test\/assemble\.test\.ts:\d+ {2}Create\.name: reaches no event\. Record it in Created, send it in an external event of a system that keeps it, such as a keystore, or remove it\.$/m
+    /^test\/assemble\.test\.ts:\d+ {2}Create: name is never recorded\. Record it in Created, send it in an external event of a system that keeps it, such as a keystore, or remove it\.$/m
   const json = feedOf([model(false)], { partial: true })
   assert.ok(json.errors?.some((m) => message.test(m.message)))
   assert.throws(
@@ -471,7 +473,7 @@ test("a command field no event records is an error where its slice is written, w
     (e: Error) => message.test(e.message),
   )
   const fixed = feedOf([model(true)], { partial: true })
-  assert.ok(!fixed.errors?.some((m) => m.message.includes("reaches no event")))
+  assert.ok(!fixed.errors?.some((m) => m.message.includes("is never recorded")))
 })
 
 test("a call sends out only the command fields its external event carries, which is the whole exchange", () => {
@@ -481,11 +483,11 @@ test("a call sends out only the command fields its external event carries, which
   m.command("Ask", { id: t.string(), note: t.string() })
   chapters({ Ch: [m.slice().command(d.Ask).event(d.Answered).actor(d.User).service(d.Svc)] })
   const json = feedOf([{ default: m.model("x") }], { partial: true })
-  const [said, ...more] = (json.errors ?? []).filter((m) => m.message.includes("reaches no event"))
+  const [said, ...more] = (json.errors ?? []).filter((m) => m.message.includes("is never recorded"))
   assert.deepEqual(more, [])
   assert.match(
     said?.message ?? "",
-    /^test\/assemble\.test\.ts:\d+ {2}Ask\.note: reaches no event\. An external event is what its call sends and gets back: add it to Answered\. Or remove it\.$/,
+    /^test\/assemble\.test\.ts:\d+ {2}Ask: note is never recorded\. An external event is what its call sends and gets back: add it to Answered\. Or remove it\.$/,
   )
 })
 
@@ -500,7 +502,7 @@ test("a command field that filters a query after the command is used", () => {
     .actor(d.User)
   chapters({ Ch: [rename] })
   const json = feedOf([{ default: m.model("x") }], { partial: true })
-  assert.ok(!json.errors?.some((m) => m.message.includes("reaches no event")))
+  assert.ok(!json.errors?.some((m) => m.message.includes("is never recorded")))
 })
 
 test("a mapping that returns a whole command records only the fields its event has", () => {
@@ -516,7 +518,7 @@ test("a mapping that returns a whole command records only the fields its event h
   assert.ok(
     json.errors?.some((m) =>
       m.message.endsWith(
-        "  Create.name: reaches no event. Record it in Renamed, send it in an external event of a system that keeps it, such as a keystore, or remove it.",
+        "  Create: name is never recorded. Record it in Renamed, send it in an external event of a system that keeps it, such as a keystore, or remove it.",
       ),
     ),
   )
@@ -549,11 +551,11 @@ test("a mapping recognises a source field, a t.literal() and m.generate(); a sch
     return [{ default: m.model("x") }]
   }
   const label =
-    "Created.label (Ch › Create): computed in the mapping. Set it to a source field, a t.literal(), or m.generate() with what it is made from."
+    "Ch › Create  Created: label is computed in the mapping. Set it to a source field, a t.literal(), or m.generate() with what it is made from."
   const partial = feedOf(modules(), { partial: true })
   assert.deepEqual(
-    partial.errors?.filter((m) => m.slice === "create").map((m) => [m.message, m.ui]),
-    [[label, "Created: label is computed"]],
+    partial.errors?.filter((m) => m.slice === "create").map((m) => [m.message, ui(m)]),
+    [[label, "label is computed in the mapping"]],
   )
   assert.deepEqual(drawn(partial).chapters[0]?.slices[0]?.mapping, {
     Created: { alias: { from: "id" }, label: { generate: [] }, size: { value: 2 } },
@@ -580,7 +582,7 @@ test("a column no event writes", () => {
   m.view("Table", { id: t.string().key(), name: t.string(), count: t.number() })
   assert.throws(
     () => assembled([create(), view()]),
-    /Table\.count \(Ch › Table\): no source\. Add \.event\(\) with an event that carries count, or set it in a mapping\./,
+    /Ch › Table {2}Table: count has no source\. Add \.event\(\) with an event that carries count, or set it in a mapping\./,
   )
 })
 
@@ -600,7 +602,7 @@ test("an event that carries none of the view's key columns", () => {
     })
   assert.throws(
     () => assembled([create(), rename, view(d.Renamed)]),
-    /Renamed \(Ch › Table\): doesn't say which Table row\. Give it id, or set it in its mapping\./,
+    /Ch › Table {2}Renamed: doesn't say which Table row\. Give it id, or set it in its mapping\./,
   )
 })
 
@@ -629,7 +631,7 @@ test("an event that carries only some of the view's key columns", () => {
     .spec("A list is a row", { given: [d.Created(row), d.Renamed(list)], then: d.Table(row) })
   assert.throws(
     () => assembled([create, shown]),
-    /Renamed \(Ch › Table\): doesn't say which Table row\. Give it owner, or set it in its mapping\./,
+    /Ch › Table {2}Renamed: doesn't say which Table row\. Give it owner, or set it in its mapping\./,
   )
 })
 
@@ -639,15 +641,13 @@ test("an event nothing consumes is unused: a warning, which a strict assembly do
     {
       kind: "warning",
       message:
-        "Created (Ch › Create): unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
-      ui: "Created: unused",
+        "Ch › Create  Created: unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
       element: "Created",
       slice: "create",
     },
     {
       kind: "warning",
       message: "Table: nothing builds it. Add m.slice().view(d.Table).event(d.Event).",
-      ui: "Table: nothing builds it",
       element: "Table",
     },
   ])
@@ -657,7 +657,7 @@ test("an event no slice records, that a view reads, has no source: an error", ()
   fixture()
   assert.throws(
     () => assembled([view()]),
-    /Created \(Ch › Table\): nothing records it\. Add \.event\(d\.Created\) to the slice that causes it\./,
+    /Ch › Table {2}Created: nothing records it\. Add \.event\(d\.Created\) to the slice that causes it\./,
   )
 })
 
@@ -689,8 +689,7 @@ test("an event no slice records is one line, at the slices that react to it", ()
       {
         kind: "error",
         message:
-          "Created (Ch › Processor, Ch › Table): nothing records it. Add .event(d.Created) to the slice that causes it.",
-        ui: "Created: nothing records it",
+          "Ch › Processor, Ch › Table  Created: nothing records it. Add .event(d.Created) to the slice that causes it.",
         element: "Created",
         slice: "processor",
       },
@@ -709,7 +708,6 @@ test("a view nothing reads is unused: a warning", () => {
     {
       kind: "warning",
       message: "Ch › Table: unused. Add .actor(), .query(d.Table, …) or .automation(d.Table).",
-      ui: "Table: unused",
       element: "Table",
       slice: "table",
     },
@@ -733,7 +731,7 @@ test("a view nothing builds", () => {
     })
   assert.throws(
     () => assembled([slice]),
-    /Table \(Ch › Create\): nothing builds it\. Add a state view: m\.slice\(\)\.view\(d\.Table\)\.event\(d\.Event\)\./,
+    /Ch › Create {2}Table: nothing builds it\. Add a state view: m\.slice\(\)\.view\(d\.Table\)\.event\(d\.Event\)\./,
   )
 })
 
@@ -847,7 +845,7 @@ test("the external event a call gets back fills an event of ours after it, in th
     [...(feed.errors ?? []), ...(feed.warnings ?? [])]
       .filter((m) => m.slice === "ask")
       .map((m) => m.message),
-    ["Kept (Ch › Ask): unused. Add .automation(d.Kept), or .event(d.Kept) to a state view."],
+    ["Ch › Ask  Kept: unused. Add .automation(d.Kept), or .event(d.Kept) to a state view."],
   )
   const asked = feed.model.slices.find((s) => s.title === "Ask")
   const kept = asked?.events.find((e) => e.title === "Kept")
@@ -881,10 +879,10 @@ test("a view refuses an external event, which isn't stored", () => {
     return [{ default: m.model("x") }]
   }
   const message =
-    "Answered (Ch › Table): Remote's, not stored, so it can't build Table. Translate it into an event of ours, then project that."
+    "Ch › Table  Answered: not stored, so it can't build Table. Translate it into an event of ours, then project that."
   assert.deepEqual(
-    feedOf(modules(), { partial: true }).errors?.map((m) => [m.message, m.ui]),
-    [[message, "Answered: not stored"]],
+    feedOf(modules(), { partial: true }).errors?.map((m) => [m.message, ui(m)]),
+    [[message, "not stored, so it can't build Table"]],
   )
   assert.throws(() => feedOf(modules()), { message })
 })
@@ -909,8 +907,7 @@ test("an external event only a given has is still left to translate: a warning",
   assert.deepEqual(json.messages, [
     {
       kind: "warning",
-      message: "Answered (Ch › Create): nothing translates it. Add .translation(d.Answered).",
-      ui: "Answered: nothing translates it",
+      message: "Ch › Create  Answered: nothing translates it. Add .translation(d.Answered).",
       element: "Answered",
       slice: "create",
     },
@@ -942,9 +939,7 @@ function outcomes(more = (created: Slice) => created) {
 
 /** A missing specification in the slice with id `slice`: a warning, which a strict assembly lets through. */
 function missing(model: () => object[], element: string, slice: string, message: string) {
-  const expected = [
-    { kind: "warning", message, ui: `${element}: missing specification`, element, slice },
-  ]
+  const expected = [{ kind: "warning", message, element, slice }]
   assert.deepEqual(assembleModules(model(), { partial: true }).messages, expected)
   assert.deepEqual(assembleModules(model()).messages, expected)
 }
@@ -954,7 +949,7 @@ test("an outcome no specification shows is a missing specification", () => {
     outcomes,
     "Refused",
     "create",
-    "Refused (Ch › Create): missing specification. Add a .spec whose then has Refused(…).",
+    "Ch › Create  Refused: missing specification. Add a .spec whose then has Refused(…).",
   )
 })
 
@@ -978,7 +973,7 @@ test("an event a view handles that no specification's given has is a missing spe
     model,
     "Created",
     "table",
-    "Created (Ch › Table): missing specification. Add a .spec whose given has Created(…).",
+    "Ch › Table  Created: missing specification. Add a .spec whose given has Created(…).",
   )
 })
 
@@ -1045,7 +1040,7 @@ test("a described outcome shows no event", () => {
     then: "The list exists",
   })
   const message =
-    "Created (Ch › Create): missing specification. Add a .spec whose then has Created(…)."
+    "Ch › Create  Created: missing specification. Add a .spec whose then has Created(…)."
   chapters({ Ch: [described, view()] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
@@ -1105,16 +1100,16 @@ test("two slices claiming one service method", () => {
   }
   assert.throws(
     () => assembleModules([model()]),
-    /Svc\/Create \(Ch › Rename\): already used by Ch › Create\. Name this one/,
+    /Ch › Rename {2}Svc: Create is used twice, also by Ch › Create\. Name this one/,
   )
   const partial = feedOf([model()], { partial: true })
   assert.equal(drawn(partial).chapters[0]?.slices.length, 3)
   assert.deepEqual(
-    partial.errors?.filter((m) => m.slice === "rename").map((m) => [m.message, m.ui]),
+    partial.errors?.filter((m) => m.slice === "rename").map((m) => [m.message, ui(m)]),
     [
       [
-        'Svc/Create (Ch › Rename): already used by Ch › Create. Name this one with .service(d.Svc, "Name").',
-        "Svc: Create used twice",
+        'Ch › Rename  Svc: Create is used twice, also by Ch › Create. Name this one with .service(d.Svc, "Name").',
+        "Create is used twice, also by Ch › Create",
       ],
     ],
   )
@@ -1140,7 +1135,7 @@ test("an automation's command field its trigger does not carry", () => {
   const processor = m.slice("Processor").automation(d.Created).command(d.Process).event(d.Processed)
   assert.throws(
     () => assembled([create(), processor]),
-    /Process\.label \(Ch › Processor\): no source\. Add label to a step before \.command\(\), or set it in the mapping\./,
+    /Ch › Processor {2}Process: label has no source\. Add label to a step before \.command\(\), or set it in the mapping\./,
   )
 })
 
@@ -1172,7 +1167,7 @@ test("an automation's trigger no specification's given has is a missing specific
     model,
     "Created",
     "processor",
-    "Created (Ch › Processor): missing specification. Add a .spec whose given has Created(…).",
+    "Ch › Processor  Created: missing specification. Add a .spec whose given has Created(…).",
   )
 })
 
@@ -1213,13 +1208,12 @@ test("a generated value in an automation's command has no source: an error", () 
     return { default: m.model("x") }
   }
   const message =
-    "Process.label (Ch › Processor): an automation can't generate it. Add label to Created or a view it queries, or generate it in an event Process records."
+    "Ch › Processor  Process: label has no source: an automation can't generate it. Add label to Created or a view it queries, or generate it in an event Process records."
   const json = assembleModules([model()], { partial: true })
   assert.deepEqual(json.messages, [
     {
       kind: "error",
       message,
-      ui: "Process: label has no source",
       element: "Process",
       slice: "processor",
     },
@@ -1383,7 +1377,6 @@ test("a stream no event joins is an empty lane: a warning", () => {
     {
       kind: "warning",
       message: "Returns: no events. Add .stream(d.Returns) to one.",
-      ui: "Returns: empty",
       element: "Returns",
     },
   ])
@@ -1432,8 +1425,7 @@ test("a screen no one sees is a warning, and one no slice names is storming, wit
   assert.deepEqual(json.messages, [
     {
       kind: "warning",
-      message: "Lock (Ch › Create): no one sees it. Add .actor() for who does.",
-      ui: "Lock: no one sees it",
+      message: "Ch › Create  Lock: no one sees it. Add .actor() for who does.",
       element: "Lock",
       slice: "create",
     },
@@ -1445,11 +1437,11 @@ test("a view built by two slices is an error, so its columns are checked where t
   chapters({ Ch: [create(), view(), view()] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
-    feed.errors?.map((m) => [m.message, m.ui]),
+    feed.errors?.map((m) => [m.message, ui(m)]),
     [
       [
         "Table: built by two slices. Move the second's events and specifications into the first.",
-        "Table: built by two slices",
+        "built by two slices",
       ],
     ],
   )
@@ -1463,7 +1455,7 @@ test("a column no event of the view's slice writes is reported", () => {
   assert.deepEqual(
     json.messages?.map((m) => m.message),
     [
-      "Table.status (Ch › Table): no source. Add .event() with an event that carries status, or set it in a mapping.",
+      "Ch › Table  Table: status has no source. Add .event() with an event that carries status, or set it in a mapping.",
     ],
   )
 })
@@ -1536,13 +1528,8 @@ test("everything is on the timeline in declaration order until organized into sl
     ],
   )
   assert.deepEqual(
-    feed.warnings?.map((w) => w.ui),
-    [
-      "Note Filed: missing specification",
-      "Note Filed: unused",
-      "Note Captured: nothing records it",
-      "Note Archived: nothing records it",
-    ],
+    feed.warnings?.map((w) => ui(w)),
+    ["missing specification", "unused", "nothing records it", "nothing records it"],
   )
   const drawing = layout(drawn(feed))
   assert.deepEqual(
@@ -1597,7 +1584,7 @@ test("a message names its slice by an id no other slice has, so of two slices wi
     feed.warnings?.map((w) => [w.message, w.slice]),
     [
       [
-        "Created (Imports › Create): missing specification. Add a .spec whose then has Created(…).",
+        "Imports › Create  Created: missing specification. Add a .spec whose then has Created(…).",
         "create-2",
       ],
     ],
@@ -1620,32 +1607,32 @@ test("a partial assembly lists the warnings and draws each declaration in no sli
   chapters({ Ch: [create()] })
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
-    json.messages?.map((m) => [m.kind, m.message, m.ui]),
+    json.messages?.map((m) => [m.kind, m.message, ui(m)]),
     [
       [
         "warning",
-        "Created (Ch › Create): unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
-        "Created: unused",
+        "Ch › Create  Created: unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
+        "unused",
       ],
       [
         "warning",
         "Created: no stream. Add .stream() where it's declared, with the stream it belongs to.",
-        "Created: no stream",
+        "no stream",
       ],
       [
         "warning",
         "Table: nothing builds it. Add m.slice().view(d.Table).event(d.Event).",
-        "Table: nothing builds it",
+        "nothing builds it",
       ],
       [
         "warning",
         "Started: nothing records it. Add .event(d.Started) to the slice that causes it.",
-        "Started: nothing records it",
+        "nothing records it",
       ],
       [
         "warning",
         "Ended: nothing records it. Add .event(d.Ended) to the slice that causes it.",
-        "Ended: nothing records it",
+        "nothing records it",
       ],
     ],
   )
@@ -1802,7 +1789,6 @@ test("a chapter no slice joins is drawn empty, as a warning", () => {
     {
       kind: "warning",
       message: "Later: no slices. Add .chapter(d.Later) to one.",
-      ui: "Later: empty",
       element: "",
     },
   ])
@@ -1838,8 +1824,7 @@ test("a partial assembly draws a slice in two chapters in the first, and lists i
   assert.ok(
     json.messages?.some(
       (m) =>
-        m.message === "Create: joins A and B. Keep one .chapter()." &&
-        m.ui === "Create: in two chapters",
+        m.message === "Create: joins A and B. Keep one .chapter()." && ui(m) === "joins A and B",
     ),
   )
 })
@@ -1850,7 +1835,7 @@ test("a chapter a slice joins that nothing declares", () => {
     create().chapter(d.Later)
     return [{ default: m.model("x") }]
   }
-  const message = 'd.Later (Create): not declared. Declare it with m.chapter("Later").'
+  const message = 'Create  Later: not declared. Declare it with m.chapter("Later").'
   const partial = feedOf(modules(), { partial: true })
   assert.deepEqual(
     [...(partial.errors ?? []), ...(partial.warnings ?? [])]
@@ -1858,7 +1843,7 @@ test("a chapter a slice joins that nothing declares", () => {
       .map((m) => m.message),
     [
       message,
-      "Created (Create): unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
+      "Create  Created: unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
     ],
   )
   assert.deepEqual(
@@ -1905,8 +1890,7 @@ test("a state view's context written as it once was, as a query, is drawn withou
     [
       {
         kind: "error",
-        message: "Ch › Table: [object Object] is not a declaration. Pass d.Name.",
-        ui: "Table: a step names no element",
+        message: "Ch › Table  [object Object] is not a declaration. Pass d.Name.",
         element: "",
         slice: "table",
       },
@@ -1941,14 +1925,12 @@ test("a slice missing part of its core is drawn with the rest; no event is an er
       {
         kind: "error",
         message: "Ch › Create: no event. Add .event() after .command(d.Create).",
-        ui: "Create: no event",
         element: "",
         slice: "create-2",
       },
       {
         kind: "warning",
         message: "Ch › Created: no command. Add .command() after .automation(d.Created).",
-        ui: "Created: no command",
         element: "",
         slice: "created",
       },
@@ -1956,8 +1938,7 @@ test("a slice missing part of its core is drawn with the rest; no event is an er
   )
   assert.ok(
     json.messages?.some(
-      (m) =>
-        m.kind === "warning" && m.slice === "create-2" && m.ui === "Create: missing specification",
+      (m) => m.kind === "warning" && m.slice === "create-2" && ui(m) === "missing specification",
     ),
     "a slice that records nothing yet still asks for a specification, about the slice",
   )
@@ -1981,15 +1962,15 @@ test("a mapping that throws is an error, naming its slice, which is drawn whole"
     ],
   )
   assert.deepEqual(
-    json.messages?.filter((m) => m.slice === "create").map((m) => [m.message, m.ui]),
+    json.messages?.filter((m) => m.slice === "create").map((m) => [m.message, ui(m)]),
     [
       [
-        "Created (Ch › Create): m.generate() takes fields of c, such as m.generate(c.AddNote.title), not id.",
-        "Created: generated from something that isn't a field",
+        "Ch › Create  Created: generated from something that isn't a field. m.generate() takes fields of c, such as m.generate(c.AddNote.title), not id.",
+        "generated from something that isn't a field",
       ],
       [
-        "Created (Ch › Create): missing specification. Add a .spec whose then has Created(…).",
-        "Created: missing specification",
+        "Ch › Create  Created: missing specification. Add a .spec whose then has Created(…).",
+        "missing specification",
       ],
     ],
   )
@@ -2051,7 +2032,7 @@ test("a name declared twice", () => {
     (e: Error) => twice.test(e.message),
   )
   const json = assembleModules(modules(), { partial: true })
-  assert.ok(json.messages?.some((m) => twice.test(m.message) && m.ui === "Created: declared twice"))
+  assert.ok(json.messages?.some((m) => twice.test(m.message)))
 })
 
 test("a stream and a view of one name are declared twice, and that is all: the events in it are not also without a stream", () => {
@@ -2210,7 +2191,7 @@ test("a specification illustrates behavior: assembly does not replay its given t
   chapters({ Ch: [inbox, queue, syncer] })
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
-    (json.messages ?? []).filter((m) => / in ".*" \(/.test(m.message)),
+    (json.messages ?? []).filter((m) => /isn't valid in "/.test(m.message)),
     [],
   )
 })
@@ -2353,7 +2334,7 @@ test("an event nothing uses is one line, naming every slice that records it", ()
   assert.deepEqual(
     json.warnings?.flatMap((m) => (m.message.includes("unused") ? [m.message] : [])),
     [
-      "Created (Ch › Create, Ch › Recreate): unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
+      "Ch › Create, Ch › Recreate  Created: unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
     ],
   )
 })

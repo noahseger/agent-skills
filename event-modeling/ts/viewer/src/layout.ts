@@ -1524,19 +1524,14 @@ export function grouped(
 }
 
 /**
- * A message in the viewer's words, less the element's name its group shows, cut where its fields
- * are named so they can be set apart.
+ * A message's problem: its sentence, `Element: problem. Fix.`, after where it is and up to the fix,
+ * less the name its group or slice heading shows; cut where its fields are named so they can be set
+ * apart.
  */
 export function wording(m: Message): { text: string; field?: true }[] {
-  const said = m.ui ?? m.message
-  // About an element, its group names it; about a slice, the slice's heading does.
-  const lead =
-    m.element !== ""
-      ? `${words(m.element)}: `
-      : m.slice
-        ? said.slice(0, said.indexOf(": ") + 2)
-        : ""
-  const problem = lead && said.startsWith(lead) ? said.slice(lead.length) : said
+  const sentence = m.message.replace(/^.*? {2}/, "")
+  const said = sentence.match(/^(.*?)\.(?: |$)/)?.[1] ?? sentence
+  const problem = m.element !== "" || m.slice ? said.replace(/^[^:]*: /, "") : said
   const fields = m.fields ?? []
   if (fields.length === 0) return [{ text: problem }]
   const at = new RegExp(`\\b(${fields.join("|")})\\b`)

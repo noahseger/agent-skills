@@ -45,21 +45,12 @@ function declaredWith(name: string, as?: string): string {
     : `${as}("${name}")`
 }
 
-/**
- * Why a step was left out, such as a `d.Name` that names nothing: the terminal's wording,
- * `lead: rest`, and the viewer's problem. `element` is the name, when there is one.
- */
+/** Why a step was left out, such as a `d.Name` that names nothing. `element` is the name, when there is one. */
 export class Misstep extends Error {
   readonly element: string
-  readonly lead: string
-  readonly rest: string
-  readonly problem: string
-  constructor(element: string, lead: string, rest: string, problem: string) {
-    super(lead === "" ? rest : `${lead}: ${rest}`)
+  constructor(element: string, message: string) {
+    super(message)
     this.element = element
-    this.lead = lead
-    this.rest = rest
-    this.problem = problem
   }
 }
 
@@ -68,19 +59,8 @@ export function resolve(ref: unknown, as?: string): Exported {
   const name = typeof ref === "function" ? ref.name : undefined
   const found = name === undefined ? undefined : REGISTRY.get(name)
   if (found) return found.data
-  if (name === undefined)
-    throw new Misstep(
-      "",
-      "",
-      `${String(ref)} is not a declaration. Pass d.Name.`,
-      "a step names no element",
-    )
-  throw new Misstep(
-    name,
-    `d.${name}`,
-    `not declared. Declare it with ${declaredWith(name, as)}.`,
-    "not declared",
-  )
+  if (name === undefined) throw new Misstep("", `${String(ref)} is not a declaration. Pass d.Name.`)
+  throw new Misstep(name, `${name}: not declared. Declare it with ${declaredWith(name, as)}.`)
 }
 
 export type Fields = Record<string, z.ZodType>
@@ -201,10 +181,11 @@ export interface Assembled {
  */
 export interface Message {
   kind: "error" | "warning"
-  /** The terminal's wording: the element first, then the problem and its fix in code. */
+  /**
+   * Where it is, if anywhere, then `Element: problem. Fix.`, the fix in code. The viewer shows the
+   * problem.
+   */
   message: string
-  /** The viewer's wording: the element's name as words, then the problem, with no code. */
-  ui?: string
   element: string
   /** The id of the slice it is about. */
   slice?: string
