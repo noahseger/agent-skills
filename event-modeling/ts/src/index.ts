@@ -185,7 +185,6 @@ export interface EventNoted extends Noted {
   external(system: External): this
 }
 
-/** A second `.note()` adds another, after the first. */
 function noted(notes: Note[] | undefined, text: string, kind: NoteKind = "info"): Note[] {
   return [...(notes ?? []), { text, kind }]
 }

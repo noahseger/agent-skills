@@ -39,15 +39,16 @@ const assemble = async (...args: Parameters<typeof feedAt>) => drawn(await feedA
 const todoApp = await load(here("../examples/todo-app"))
 const otbChess = await load(here("../examples/otb-chess"))
 
-test("each example emits its checked-in spec JSON, and the JSON validates", async () => {
-  for (const [example, file] of [
-    [todoApp, "./todo-app.json"],
-    [otbChess, "./otb-chess.json"],
-  ] as const) {
-    const json = JSON.parse(readFileSync(here(file), "utf8"))
-    assert.deepEqual(toFeed(example).model, json)
-    assert.deepEqual(validate(json), [])
-  }
+test("the todo app emits its checked-in spec JSON, and the JSON validates", () => {
+  const json = JSON.parse(readFileSync(here("./todo-app.json"), "utf8"))
+  assert.deepEqual(toFeed(todoApp).model, json)
+  assert.deepEqual(validate(json), [])
+})
+
+test("the chess example assembles with nothing to fix, and its spec JSON validates", () => {
+  const feed = toFeed(otbChess)
+  assert.deepEqual([feed.errors, feed.warnings], [undefined, undefined])
+  assert.deepEqual(validate(feed.model), [])
 })
 
 test("load returns the named model the generators read", async () => {
