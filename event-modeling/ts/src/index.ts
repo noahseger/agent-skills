@@ -461,10 +461,10 @@ type AnyEvent = Event<string, any>
 type AnyView = View<string, any, boolean, any>
 
 /**
- * Each declaration before a step, in order, by its name: `[name, fields, eq]`.
- * `eq` is the columns a query's filter makes equal to the field of the same name before it.
+ * A declaration before a step. `eq` is the columns a query's filter makes equal to the field of
+ * the same name before it.
  */
-type Entry = readonly [string, Fields, string]
+type Entry = readonly [name: string, fields: Fields, eq: string]
 type Ctx = readonly Entry[]
 
 /** What a mapping's `c` is: each declaration before the step, by name. */
