@@ -120,103 +120,53 @@ function usedEarly(d: Diagnostic): string[] {
 
 /** A string literal type in a diagnostic, its quotes escaped. */
 const QUOTED = /"((?:[^"\\]|\\.)*)"/g
+/** The type a line of a diagnostic says it wanted, where the package's types put an instruction. */
+const WANTED = /is not assignable to (?:parameter of )?type '(.*)'\.$/
+/** The package's instruction: `Element: problem. Fix.`, or a sentence about no one element. */
+const INSTRUCTION = /^(?:(\w+): )?([^.]+)\.(?: |$)/
+/** A field's problem, which assembly finds too. */
+const FIELD = /^(\w+) (?:has no source|doesn't fit|comes from)/
+/** What an unfinished slice is told; every other instruction says something is wrong. */
+const UNFINISHED = ["A slice is empty", "A slice has no command", "A slice has no event"]
 /** A mapping's result that is not a field its target takes; the target may be `O[K] & Fit<…>`. */
 const UNFIT = /^Type '.*' is not assignable to type '(?:[^']* & )?(?:Fit<|\{ readonly __value)/
 const UNSET = /Property '(\w+)' is missing in type '.*' but required in type 'Pick</
 const LAST_OVERLOAD = "The last overload gave the following error."
 
-/** How the viewer says an instruction: about `element`, or, with none, as a sentence of its own. */
-type Worded = Pick<Message, "kind" | "element" | "fields" | "ui">
-const about = (
-  kind: Message["kind"],
-  element: string,
-  problem: string,
-  field?: string,
-): Worded => ({
-  kind,
-  element,
-  ui: element === "" ? problem : `${words(element)}: ${problem}`,
-  ...(field !== undefined && { fields: [field] }),
-})
-
-/** What a field's instruction says; the types give one per field. */
-const FIELD: [RegExp, (field: string) => string][] = [
-  [/^(\w+): (\w+) has no source\. /, (f) => `${f} has no source`],
-  [/^(\w+): (\w+) doesn't fit/, (f) => `${f} doesn't fit`],
-  [/^(\w+): (\w+) comes from /, (f) => `${f} has two sources`],
-]
-
-/** Every other instruction the package's types put where a step goes wrong, as src/index.ts words it. */
-const INSTRUCTIONS: [RegExp, (m: RegExpMatchArray) => Worded][] = [
-  [/^(\w+): is an? \w+, not (an? \w+)\. /, (m) => about("error", m[1] ?? "", `not ${m[2]}`)],
-  [/^A step names no declaration\. /, () => about("error", "", "A step names no element")],
-  [
-    /^Only a view's column can be a key, not (\w+)\. /,
-    (m) => about("error", "", `${m[1]} can't be a key`),
-  ],
-  [/^(\w+): query finds many rows /, (m) => about("error", m[1] ?? "", "query finds many rows")],
-  [/^(\w+): has no column (\w+)\.$/, (m) => about("error", m[1] ?? "", `no column ${m[2]}`)],
-  [
-    /^(\w+): query doesn't say which rows\. /,
-    (m) => about("error", m[1] ?? "", "query doesn't say which rows"),
-  ],
-  [
-    /^(\w+): not an external event\. /,
-    (m) => about("error", m[1] ?? "", "not from an External System"),
-  ],
-  [/^(\w+): comes from outside\. /, (m) => about("error", m[1] ?? "", "needs a translation")],
-  [/^(\w+): not stored\. /, (m) => about("error", m[1] ?? "", "not stored")],
-  [
-    /^A state view's method has no name\. /,
-    () => about("error", "", "A state view's method has no name"),
-  ],
-  [/^An automation has no screen\. /, () => about("error", "", "An automation has no screen")],
-  [/^An automation has no method\. /, () => about("error", "", "An automation has no method")],
-  [/^A slice is empty\. /, () => about("warning", "", "A slice is empty")],
-  [/^A slice has no command\. /, () => about("warning", "", "A slice has no command")],
-  [/^A slice has no event\. /, () => about("warning", "", "A slice has no event")],
-]
-
 /**
  * `file:line  instruction`. The package's own type errors become the instruction they carry, one
- * line per field when they are about fields.
+ * line per field when there are several.
  */
 function describe(d: Diagnostic, text: string, file: string): Message[] {
   const at = `${file}:${text.slice(0, d.pos).split("\n").length}  `
   const lines = messages(d)
-  const quoted = (said: string) =>
-    [...said.matchAll(QUOTED)].map((q) => (q[1] ?? "").replaceAll('\\"', '"'))
-  const fields = quoted(d.text).flatMap((said): Message[] => {
-    for (const [pattern, problem] of FIELD) {
-      const [, element = "", field = ""] = said.match(pattern) ?? []
-      if (element !== "")
-        return [{ message: `${at}${said}`, ...about("error", element, problem(field), field) }]
-    }
-    return []
-  })
-  if (fields.length > 0) return fields
+  for (const line of lines) {
+    const told = [...(line.match(WANTED)?.[1] ?? "").matchAll(QUOTED)].flatMap((q) => {
+      const said = (q[1] ?? "").replaceAll('\\"', '"')
+      const m = said.match(INSTRUCTION)
+      return m ? [instruction(`${at}${said}`, m[1] ?? "", m[2] ?? "")] : []
+    })
+    if (told.length > 0) return told
+  }
   // The mapping's key whose value does not fit.
   const target = text.slice(d.pos, d.end)
   if (UNFIT.test(d.text))
     return [
-      {
-        message: `${at}${target}: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().`,
-        ...about("error", "", `${target} doesn't fit`),
-      },
+      instruction(
+        `${at}${target}: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().`,
+        "",
+        `${target} doesn't fit`,
+      ),
     ]
   const unset = lines.map((l) => l.match(UNSET)?.[1]).find((f) => f !== undefined)
   if (unset)
     return [
-      {
-        message: `${at}${unset}: doesn't fit, so the mapping must set it.`,
-        ...about("error", "", `${unset} doesn't fit`),
-      },
+      instruction(
+        `${at}${unset}: doesn't fit, so the mapping must set it.`,
+        "",
+        `${unset} doesn't fit`,
+      ),
     ]
-  for (const said of lines.flatMap(quoted))
-    for (const [pattern, worded] of INSTRUCTIONS) {
-      const m = said.match(pattern)
-      if (m) return [{ message: `${at}${said}`, ...worded(m) }]
-    }
   // A failed overload call heads a chain; the last overload's reason is the line after it.
   const last = lines.indexOf(LAST_OVERLOAD)
   return [
@@ -226,6 +176,18 @@ function describe(d: Diagnostic, text: string, file: string): Message[] {
       element: "",
     },
   ]
+}
+
+/** How the viewer says an instruction: about `element`, or, with none, as a sentence of its own. */
+function instruction(message: string, element: string, problem: string): Message {
+  const field = problem.match(FIELD)?.[1]
+  return {
+    kind: UNFINISHED.includes(problem) ? "warning" : "error",
+    message,
+    element,
+    ui: element === "" ? problem : `${words(element)}: ${problem}`,
+    ...(field !== undefined && { fields: [field] }),
+  }
 }
 
 function messages(d: Diagnostic): string[] {

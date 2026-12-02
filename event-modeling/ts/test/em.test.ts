@@ -578,14 +578,23 @@ m.view("Names", { id: t.string().key(), name: t.string() })
 m.view("Titles", { name: t.string().key() })
 m.slice().command(d.Rename).query(d.Names, "id").query(d.Titles, "name").event(d.Finished).chapter(d.Ch)
 m.slice().command(d.Finish({ id: "1" })).event(d.Finished).chapter(d.Ch)
+m.slice().command(d.Finish).spec("x", {})
 export default m.model("Fix")
 `,
   )
   const server = await view(dir)
   try {
-    const { errors = [] } = (await (await fetch(`${server.url}/model.json`)).json()) as {
+    const { errors = [], warnings = [] } = (await (
+      await fetch(`${server.url}/model.json`)
+    ).json()) as {
       errors?: { message: string; ui?: string }[]
+      warnings?: { message: string; ui?: string }[]
     }
+    // A slice still being written is unfinished, not wrong.
+    assert.deepEqual(
+      warnings.filter((m) => m.message.startsWith("index.ts:")).map((m) => m.ui),
+      ["A slice has no event"],
+    )
     assert.deepEqual(
       errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, m.ui]),
       [
@@ -599,15 +608,15 @@ export default m.model("Fix")
         ],
         [
           "index.ts:13  Scheduled: comes from outside. Start its slice with .translation(d.Scheduled).",
-          "Scheduled: needs a translation",
+          "Scheduled: comes from outside",
         ],
         [
           "index.ts:17  Titles: name comes from Rename and Names. Map it.",
-          "Titles: name has two sources",
+          "Titles: name comes from Rename and Names",
         ],
         [
           "index.ts:18  A step names no declaration. Pass a command as d.Name.",
-          "A step names no element",
+          "A step names no declaration",
         ],
       ],
     )
