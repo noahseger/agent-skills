@@ -70,7 +70,7 @@ declared for `text`, and the editor refuses one that does not fit its target: a 
 not fit a `t.uuid()`. A field that flows by name must fit too, and only one declaration before the step
 may carry it; where two do, the mapping says which. A constant is `t.literal("open")`, or
 `t.literal([])` for the empty list. A step that lacks a field is an error on that step, worded as
-the fix: `ItemAdded.title: no source. Add title to a step before .event(), or set it in the mapping.` The editor offers only the calls
+the fix: `ItemAdded: title has no source. Add title to a step before .event(), or set it in the mapping.` The editor offers only the calls
 that can come next.
 
 ## The slice patterns
@@ -695,8 +695,8 @@ The compiler catches:
 
 | Where | What |
 |---|---|
-| any reference | It is `d.Name`. A name nothing declares is no member of `d`, a string is not a reference, and a step refuses a declaration of another kind, with the fix: `ListCreated: is an event; pass a command.` Two declarations with the same fields are still two. |
-| the chain | Only a legal chain compiles; each step offers only what can come next. `.spec()` refuses a slice with no event yet and says what to add, such as `no event. Add .event() before .spec().` |
+| any reference | It is `d.Name`. A name nothing declares is no member of `d`, a string is not a reference, and a step refuses a declaration of another kind, with the fix: `ListCreated: is an event, not a command. Pass a command.` Two declarations with the same fields are still two. |
+| the chain | Only a legal chain compiles; each step offers only what can come next. `.spec()` refuses a slice with no event yet and says what to add, such as `A slice has no event. Add .event() before .spec().` |
 | a step's declaration | It is one `d.Name`. What `m.command()` returns is not, nor is an example. |
 | a mapping | Its argument holds each declaration before its step by name, with its fields: what starts the slice, the rows it queries, the command and the external events it gets back; in a state view, the event. Its result must be fields of the target, each a field that fits it, a `t.literal()` or `m.generate()`. A string format, such as `t.uuid()`, takes only that format. |
 | a field that flows by name | It must fit its target as a mapped one does, and only one declaration before the step may carry it; a filter column and its namesake are one. The error names the field to set in the mapping, and where two carry it, both. |
@@ -705,9 +705,9 @@ The compiler catches:
 | `.query()` | The filter names columns of the view, each from a field before the step that fits it. A filter that does not name every key column, and any filter of a list, picks many rows, which only an automation reads, before its command. A view with no key column has one row, and needs no filter; any other view does. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
-| `.key()` | Only a view's field takes it, so `.query()` can count the rows a filter picks. On an event's or a command's field it is an error: `id: only a view has key columns. Remove .key().` |
+| `.key()` | Only a view's field takes it, so `.query()` can count the rows a filter picks. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
 | `.service()` on a state view | It names the method. |
-| a state view's `.spec()` | It waits for every column of the view: one that no event carries and no mapping sets is an error, `TodoList.itemCount: no source. Add .event() with an event that carries itemCount, or set it in a mapping.` |
+| a state view's `.spec()` | It waits for every column of the view: one that no event carries and no mapping sets is an error, `TodoList: itemCount has no source. Add .event() with an event that carries itemCount, or set it in a mapping.` |
 | `.spec()` | `when` is the slice's command, or a state view's context values; an automation's or a translation's may leave it out only with `then: []`. `then` is its events, or the rows of the view a state view shows, and strings that describe an outcome; `reject` replaces `then`, and a state view has none. The values have their fields' types; a oneOf holds exactly one case. |
 
 Assembly catches the rest. Each finding is an error when data is wrong or has no source, and a

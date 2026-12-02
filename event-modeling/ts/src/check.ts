@@ -141,31 +141,40 @@ const about = (
 
 /** What a field's instruction says; the types give one per field. */
 const FIELD: [RegExp, (field: string) => string][] = [
-  [/^(\w+)\.(\w+): no source\. /, (f) => `${f} has no source`],
-  [/^(\w+)\.(\w+): doesn't fit/, (f) => `${f} doesn't fit`],
-  [/^(\w+)\.(\w+): comes from /, (f) => `${f} has two sources`],
+  [/^(\w+): (\w+) has no source\. /, (f) => `${f} has no source`],
+  [/^(\w+): (\w+) doesn't fit/, (f) => `${f} doesn't fit`],
+  [/^(\w+): (\w+) comes from /, (f) => `${f} has two sources`],
 ]
 
 /** Every other instruction the package's types put where a step goes wrong, as src/index.ts words it. */
 const INSTRUCTIONS: [RegExp, (m: RegExpMatchArray) => Worded][] = [
-  [/^(\w+): is an? \w+; pass (an? \w+)\.$/, (m) => about("error", m[1] ?? "", `not ${m[2]}`)],
-  [/^not a declaration\. /, () => about("error", "", "A step names no element")],
-  [/^(\w+): only a view has key columns\. /, (m) => about("error", "", `${m[1]} can't be a key`)],
-  [/^(\w+): many rows /, (m) => about("error", m[1] ?? "", "query finds many rows")],
-  [/^(\w+): no column (\w+)\.$/, (m) => about("error", m[1] ?? "", `no column ${m[2]}`)],
-  [/^(\w+): say which rows: /, (m) => about("error", m[1] ?? "", "query doesn't say which rows")],
+  [/^(\w+): is an? \w+, not (an? \w+)\. /, (m) => about("error", m[1] ?? "", `not ${m[2]}`)],
+  [/^A step names no declaration\. /, () => about("error", "", "A step names no element")],
+  [
+    /^Only a view's column can be a key, not (\w+)\. /,
+    (m) => about("error", "", `${m[1]} can't be a key`),
+  ],
+  [/^(\w+): query finds many rows /, (m) => about("error", m[1] ?? "", "query finds many rows")],
+  [/^(\w+): has no column (\w+)\.$/, (m) => about("error", m[1] ?? "", `no column ${m[2]}`)],
+  [
+    /^(\w+): query doesn't say which rows\. /,
+    (m) => about("error", m[1] ?? "", "query doesn't say which rows"),
+  ],
   [
     /^(\w+): not an external event\. /,
     (m) => about("error", m[1] ?? "", "not from an External System"),
   ],
   [/^(\w+): comes from outside\. /, (m) => about("error", m[1] ?? "", "needs a translation")],
   [/^(\w+): not stored\. /, (m) => about("error", m[1] ?? "", "not stored")],
-  [/^method has no name\. /, () => about("error", "", "A state view's method has no name")],
-  [/^no one sees an automation\. /, () => about("error", "", "An automation has no screen")],
-  [/^an automation has no method\. /, () => about("error", "", "An automation has no method")],
-  [/^empty\. Start it with /, () => about("warning", "", "A slice is empty")],
-  [/^no command\. Add \.command\(\) /, () => about("warning", "", "A slice has no command")],
-  [/^no event\. Add \.event\(\) /, () => about("warning", "", "A slice has no event")],
+  [
+    /^A state view's method has no name\. /,
+    () => about("error", "", "A state view's method has no name"),
+  ],
+  [/^An automation has no screen\. /, () => about("error", "", "An automation has no screen")],
+  [/^An automation has no method\. /, () => about("error", "", "An automation has no method")],
+  [/^A slice is empty\. /, () => about("warning", "", "A slice is empty")],
+  [/^A slice has no command\. /, () => about("warning", "", "A slice has no command")],
+  [/^A slice has no event\. /, () => about("warning", "", "A slice has no event")],
 ]
 
 /**

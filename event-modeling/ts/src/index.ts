@@ -255,14 +255,14 @@ function decl(name: string, kind: Kind, fields: Fields): [Noted, DeclData] {
 /** `F`, or, for a field marked `.key()`, the instruction. */
 type Unkeyed<F extends Fields> = {
   [K in keyof F]: F[K] extends { readonly __key: true }
-    ? `${K & string}: only a view has key columns. Remove .key().`
+    ? `Only a view's column can be a key, not ${K & string}. Remove .key().`
     : F[K]
 }
 
 /** `F`, or, for a field named `timestamp`, the instruction. */
 type Unstamped<F extends Fields> = {
   [K in keyof F]: K extends "timestamp"
-    ? "timestamp: every event has one already; remove it."
+    ? "Every event has a timestamp already. Remove the timestamp field."
     : F[K]
 }
 
@@ -509,7 +509,7 @@ type Fits<S, T extends AnyField> = S extends Fit<T> ? true : false
 type Unfit<
   D extends string,
   K extends string,
-> = `${D}.${K}: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().`
+> = `${D}: ${K} doesn't fit. Set it to a field of its type, a t.literal() or m.generate().`
 
 /** What keeps field `K` of `D` from flowing by name, as the instruction; never if it flows. */
 type Problem<
@@ -525,9 +525,9 @@ type Problem<
       : Unfit<D, K>
     : Sources<C, K> extends readonly []
       ? K extends Needed<T>
-        ? `${D}.${K}: no source. Add ${K} to a step before ${Step}, or set it in the mapping.`
+        ? `${D}: ${K} has no source. Add ${K} to a step before ${Step}, or set it in the mapping.`
         : never
-      : `${D}.${K}: comes from ${Join<Sources<C, K>>}. Set it in the mapping.`
+      : `${D}: ${K} comes from ${Join<Sources<C, K>>}. Set it in the mapping.`
 
 /** The instruction for each field of `T`, which `D` declares, but those a mapping sets. */
 type Problems<
@@ -549,8 +549,8 @@ type NameOf<N> = N extends { readonly __name: infer S extends string } ? S : "it
 type Single<N, D> = N extends D
   ? N
   : N extends { readonly __name: infer S extends string; readonly __kind: infer K }
-    ? `${S}: is ${Article<K>}; pass ${Kinds<D>}.`
-    : `not a declaration. Pass ${Kinds<D>} as d.Name.`
+    ? `${S}: is ${Article<K>}, not ${Kinds<D>}. Pass ${Kinds<D>}.`
+    : `A step names no declaration. Pass ${Kinds<D>} as d.Name.`
 
 type Article<K> = K extends "event" ? "an event" : `a ${K & string}`
 type Kinds<D> = D extends { readonly __kind: infer K } ? Article<K> : never
@@ -599,7 +599,7 @@ type Rows<R, L, Cols> = L extends true
 
 /** Why a filter of view `V` picks many rows. */
 type Unpicked<V, R, L, Cols> =
-  `${NameOf<V>}: many rows (${L extends true ? "the view is a list" : `key column ${Exclude<KeysOf<R>, Cols> & string} isn't in the filter`}); only an automation reads many, before its .command().`
+  `${NameOf<V>}: query finds many rows (${L extends true ? "the view is a list" : `key column ${Exclude<KeysOf<R>, Cols> & string} isn't in the filter`}). Only an automation reads many, before its .command().`
 
 /** The filter's columns, or the instruction. `Fan` says whether many rows are allowed here. */
 type Filter<C extends Ctx, V, F, Fan extends boolean> =
@@ -613,11 +613,11 @@ type Filter<C extends Ctx, V, F, Fan extends boolean> =
               : Fan extends true
                 ? F
                 : Unpicked<V, R, L, F>
-            : `${NameOf<V>}.${F}: doesn't fit the column. Map it.`
+            : `${NameOf<V>}: ${F} doesn't fit the column. Map it.`
           : Sources<C, F> extends readonly []
-            ? `${NameOf<V>}.${F}: no source. Add ${F} to a step before .query(), or map it: (c) => ({ ${F}: c.… }).`
-            : `${NameOf<V>}.${F}: comes from ${Join<Sources<C, F>>}. Map it.`
-        : `${NameOf<V>}: no column ${F}.`
+            ? `${NameOf<V>}: ${F} has no source. Add ${F} to a step before .query(), or map it: (c) => ({ ${F}: c.… }).`
+            : `${NameOf<V>}: ${F} comes from ${Join<Sources<C, F>>}. Map it.`
+        : `${NameOf<V>}: has no column ${F}.`
       : F extends (c: Marked<C>) => infer O
         ? [Exclude<keyof O, keyof R>] extends [never]
           ? [O] extends [{ [Col in keyof O]: Col extends keyof R ? Fit<R[Col]> : never }]
@@ -627,7 +627,7 @@ type Filter<C extends Ctx, V, F, Fan extends boolean> =
                 ? F
                 : (c: Marked<C>) => Unpicked<V, R, L, keyof O>
             : (c: Marked<C>) => { [Col in keyof O]: Col extends keyof R ? Fit<R[Col]> : never }
-          : (c: Marked<C>) => `${NameOf<V>}: no column ${Exclude<keyof O, keyof R> & string}.`
+          : (c: Marked<C>) => `${NameOf<V>}: has no column ${Exclude<keyof O, keyof R> & string}.`
         : never
     : never
 
@@ -673,7 +673,7 @@ type Translated<E> = E extends ExternalEvent
 
 /** What a `.query()` of view `N` with no filter is told, unless the view has one row. */
 type Unfiltered<N> =
-  `${NameOf<N>}: say which rows: a column, a mapping, or () => ({}) for every row.`
+  `${NameOf<N>}: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.`
 
 /** `N` if it is a view of one row, with no key column, which needs no filter; or else the instruction. */
 type OneRow<N> =
@@ -696,10 +696,12 @@ interface Issuing<P extends "change" | "automation"> extends Slice {
   /** Who issues the command; for an automation, the machine of ours that runs it, without one the first declared, or else System. */
   actor(...actors: P extends "change" ? [Actor, ...Actor[]] : [SystemActor]): this
   /** Where the actors see it; without one, the command's form is drawn as their screen. */
-  screen(screen: P extends "change" ? Screen : "no one sees an automation. Remove .screen()."): this
+  screen(
+    screen: P extends "change" ? Screen : "An automation has no screen. Remove .screen().",
+  ): this
   /** The method is named after the command unless given. */
   service(
-    service: P extends "change" ? Service : "an automation has no method. Remove .service().",
+    service: P extends "change" ? Service : "An automation has no method. Remove .service().",
     method?: string,
   ): this
 }
@@ -709,7 +711,7 @@ interface Showing extends Slice {
   actor(...actors: [Actor, ...Actor[]]): this
   /** Where the actors see it; without one, the view's table is drawn as their screen. */
   screen(screen: Screen): this
-  service(service: 'method has no name. Write .service(d.Api, "ListX").'): this
+  service(service: `A state view's method has no name. Write .service(d.Api, "ListX").`): this
   /** A state view has no command to name its method after. */
   service(service: Service, method: string): this
 }
@@ -733,14 +735,14 @@ export interface Start {
     external: Translated<N> extends string ? Translated<N> : Single<N, AnyEvent>,
   ): Triggered<Own<N>, false>
   chapter(
-    chapter: "empty. Start it with .command(), .view(), .automation() or .translation().",
+    chapter: "A slice is empty. Start it with .command(), .view(), .automation() or .translation().",
   ): never
 }
 
 /** What starts an automation or a translation is known; the command is not yet. */
 export interface Triggered<C extends Ctx, Fan extends boolean = true>
   extends Issuing<"automation">,
-    Gate<"no command. Add .command() and .event() before .spec()."> {
+    Gate<"A slice has no command. Add .command() and .event() before .spec()."> {
   /** Reads the one row of a view with no key column. */
   query<N extends object>(
     view: OneRow<N>,
@@ -768,7 +770,7 @@ type Kept<C extends Ctx, N> = N extends ExternalEvent
 /** The command is issued; no event yet. */
 export interface Commanded<C extends Ctx, Cmd extends Fields, P extends "change" | "automation">
   extends Issuing<P>,
-    Gate<"no event. Add .event() before .spec()."> {
+    Gate<"A slice has no event. Add .event() before .spec()."> {
   /** Reads the one row of a view with no key column. */
   query<N extends object>(
     view: OneRow<N>,
@@ -848,7 +850,7 @@ type Unbuilt<V extends string, R extends Fields, S extends string> = string exte
   : Unfilled<V, Exclude<keyof R & string, S>>
 
 type Unfilled<V extends string, K extends string> = K extends string
-  ? `${V}.${K}: no source. Add .event() with an event that carries ${K}, or set it in a mapping.`
+  ? `${V}: ${K} has no source. Add .event() with an event that carries ${K}, or set it in a mapping.`
   : never
 
 /** The view is known; no event builds it yet. `S` is the columns its events fill. */
@@ -857,7 +859,7 @@ export interface Viewing<
   Q extends Fields = Record<never, never>,
   V extends string = string,
 > extends Showing,
-    Gate<"no event. Add .event() before .spec()."> {
+    Gate<"A slice has no event. Add .event() before .spec()."> {
   /** An event that builds it. Each projects on its own, so a mapping reads only its event. */
   event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, Fills<R, N>>
   event<N extends object, O>(

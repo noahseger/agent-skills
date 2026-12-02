@@ -391,7 +391,7 @@ m.slice().command(d.StartGame).event(${emits}).actor(d.User).service(d.Chess).ch
 export default m.model("Chess")
 `
   const error =
-    "index.ts:9  GameStarted.black: no source. Add black to a step before .event(), or set it in the mapping."
+    "index.ts:9  GameStarted: black has no source. Add black to a step before .event(), or set it in the mapping."
   type Said = { message: string }[]
   const messages = async (url: string) => {
     const feed = (await (await fetch(`${url}/model.json`)).json()) as {
@@ -405,7 +405,7 @@ export default m.model("Chess")
   try {
     assert.match(
       server.log(),
-      /\(\d+ms\)\. 2 errors, 2 warnings:\n {2}index\.ts:9 {2}GameStarted\.black: /,
+      /\(\d+ms\)\. 2 errors, 2 warnings:\n {2}index\.ts:9 {2}GameStarted: black /,
     )
     assert.ok(server.log().includes(`\n  ${error}\n`), server.log())
     assert.ok((await messages(server.url)).includes(error))
@@ -488,13 +488,13 @@ export default m.model("Chess")
         .map((m) => [m.message, m.ui, m.element, m.slice]),
       [
         [
-          "index.ts:10  GameStarted.white: no source. Add white to a step before .event(), or set it in the mapping.",
+          "index.ts:10  GameStarted: white has no source. Add white to a step before .event(), or set it in the mapping.",
           "Game Started: white has no source",
           "GameStarted",
           "start-game",
         ],
         [
-          "index.ts:11  Started.white: no source. Add white to a step before .event(), or set it in the mapping.",
+          "index.ts:11  Started: white has no source. Add white to a step before .event(), or set it in the mapping.",
           "Started: white has no source",
           "Started",
           "begin",
@@ -544,10 +544,10 @@ export default m.model("Notes")
       errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => m.message),
       [
         "index.ts:7  noteId: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().",
-        "index.ts:10  NoteTaken.noteId: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().",
-        "index.ts:15  NoteLinked.noteId: comes from LinkNote and PageMade. Set it in the mapping.",
-        "index.ts:17  NoteFiled.noteId: comes from LinkNote and PageMade. Set it in the mapping.",
-        "index.ts:21  Published.text: doesn't fit. Set it to a field of its type, a t.literal() or m.generate().",
+        "index.ts:10  NoteTaken: noteId doesn't fit. Set it to a field of its type, a t.literal() or m.generate().",
+        "index.ts:15  NoteLinked: noteId comes from LinkNote and PageMade. Set it in the mapping.",
+        "index.ts:17  NoteFiled: noteId comes from LinkNote and PageMade. Set it in the mapping.",
+        "index.ts:21  Published: text doesn't fit. Set it to a field of its type, a t.literal() or m.generate().",
       ],
     )
   } finally {
@@ -590,11 +590,11 @@ export default m.model("Fix")
       errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, m.ui]),
       [
         [
-          "index.ts:9  Table: say which rows: a column, a mapping, or () => ({}) for every row.",
+          "index.ts:9  Table: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.",
           "Table: query doesn't say which rows",
         ],
         [
-          'index.ts:10  method has no name. Write .service(d.Api, "ListX").',
+          `index.ts:10  A state view's method has no name. Write .service(d.Api, "ListX").`,
           "A state view's method has no name",
         ],
         [
@@ -602,10 +602,13 @@ export default m.model("Fix")
           "Scheduled: needs a translation",
         ],
         [
-          "index.ts:17  Titles.name: comes from Rename and Names. Map it.",
+          "index.ts:17  Titles: name comes from Rename and Names. Map it.",
           "Titles: name has two sources",
         ],
-        ["index.ts:18  not a declaration. Pass a command as d.Name.", "A step names no element"],
+        [
+          "index.ts:18  A step names no declaration. Pass a command as d.Name.",
+          "A step names no element",
+        ],
       ],
     )
   } finally {
@@ -640,7 +643,7 @@ export default m.model("x")
       [
         "  synced: used above its declaration in index.ts. Move it up.",
         "  index.ts:3  Argument of type 'string' is not assignable to parameter of type 'Stream'.",
-        "  index.ts:8  Pending: many rows (the view is a list); only an automation reads many, before its .command().",
+        "  index.ts:8  Pending: query finds many rows (the view is a list). Only an automation reads many, before its .command().",
         "",
       ].join("\n"),
     )
