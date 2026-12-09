@@ -11,7 +11,7 @@ import {
   assembleModules as feedOf,
   load,
   loadModules,
-} from "../src/assemble.ts"
+} from "../src/slices/load/load.ts"
 import { toFeed } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
 import { wording } from "../viewer/src/layout.ts"
