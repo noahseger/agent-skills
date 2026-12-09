@@ -69,6 +69,8 @@ const shared = {
   Create: () => m.command("Create", { id: t.string(), name: t.string() }),
   Created: () => m.event("Created", { id: t.string(), name: t.string() }),
   Table: () => m.view("Table", { id: t.string().key(), name: t.string() }),
+  // Last, so the declarations above are in no chapter and the slices a test writes after are in Ch.
+  Ch: () => m.chapter("Ch", 1),
 }
 
 /** Declares what fixtures share, less `except`, which a test declares its own way or not at all. */
@@ -96,17 +98,8 @@ const view = (...events: unknown[]) =>
 /** A view's specification that needs no event. */
 const nothing = ["No list shows before one is created", { then: [] }] as const
 
-/** A chapter per key, numbered in key order, that its slices join in array order. */
-function chapters(story: Record<string, readonly Slice[]>) {
-  for (const [i, [name, slices]] of Object.entries(story).entries()) {
-    m.chapter(name, i + 1)
-    for (const s of slices) s.chapter(d[name])
-  }
-}
-
-/** A model of one chapter, `Ch`, of `slices`. */
-function assembled(slices: readonly Slice[]) {
-  chapters({ Ch: slices })
+/** A model of `slices`, written in order in the chapter the fixture declares last. */
+function assembled(_slices: readonly Slice[]) {
   return assembleModules([{ default: m.model("x") }])
 }
 
@@ -123,7 +116,8 @@ test("a well-formed model assembles", () => {
 test("a declaration used in a slice that nothing declares is drawn without that call, and the error names it", () => {
   const modules = () => {
     fixture("Created")
-    chapters({ Ch: [unspecified(), unspecifiedView()] })
+    unspecified()
+    unspecifiedView()
     return [{ default: m.model("x") }]
   }
   const message = (where: string) =>
@@ -167,7 +161,7 @@ test("an event field the command does not carry", () => {
 test("a model still being written draws with a field that has no value", () => {
   fixture("Created")
   m.event("Created", { id: t.string(), name: t.string(), extra: t.string() })
-  chapters({ Ch: [unspecified()] })
+  unspecified()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.equal(json.chapters[0]?.slices.length, 1)
   assert.ok(
@@ -199,7 +193,8 @@ test("an optional field no slice fills", () => {
   const modules = () => {
     fixture("Created")
     m.event("Created", { id: t.string(), name: t.string(), extra: t.string().optional() })
-    chapters({ Ch: [create(), view()] })
+    create()
+    view()
     return [{ default: m.model("x") }]
   }
   const message =
@@ -232,17 +227,17 @@ test("every event has a timestamp recording sets, drawn only where a mapping rea
   const stamped = (read: boolean) => {
     fixture("Table")
     m.view("Table", { id: t.string().key(), name: t.string(), ...(read && { at: t.datetime() }) })
+    create()
     const built = read
       ? m
           .slice()
           .view(d.Table)
           .event(d.Created, (c: C) => ({ at: c.Created.timestamp }))
       : m.slice().view(d.Table).event(d.Created)
-    const shown = built
+    built
       .actor(d.User)
       .service(d.Svc, "Get")
       .spec("A new list is a row", { given: d.Created({ ...list, timestamp: at }), then: [] })
-    chapters({ Ch: [create(), shown] })
     return feedOf([{ default: m.model("x") }])
   }
   const unread = stamped(false)
@@ -271,8 +266,7 @@ test("every event has a timestamp recording sets, drawn only where a mapping rea
 test("a mapping spreads a whole declaration and sets the rest from another", () => {
   fixture("Created")
   m.event("Created", { id: t.string(), name: t.string(), extra: t.string() })
-  const slice = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .query(d.Table, "id")
     .event(d.Created, (c: C) => ({ ...c.Create, extra: c.Table.name }))
@@ -283,7 +277,7 @@ test("a mapping spreads a whole declaration and sets the rest from another", () 
       when: d.Create({ ...list, name: "Errands" }),
       then: d.Created({ ...list, name: "Errands", extra: "Groceries" }),
     })
-  chapters({ Ch: [slice, view()] })
+  view()
   const feed = feedOf([{ default: m.model("x") }])
   assert.deepEqual(feed.model.slices[0]?.mappings, {
     Created: { id: "id", name: "name", extra: "Table(id).name" },
@@ -293,8 +287,7 @@ test("a mapping spreads a whole declaration and sets the rest from another", () 
 test("m.generate() records what a value is made from, and a specification gives it any value", () => {
   fixture("Created")
   m.event("Created", { id: t.string(), name: t.string(), at: t.string() })
-  const slice = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Created, (c: C) => ({ at: m.generate(c.Create.id, c.Create.name) }))
     .actor(d.User)
@@ -303,7 +296,7 @@ test("m.generate() records what a value is made from, and a specification gives 
       when: d.Create({ id: "id-1", name: "Groceries" }),
       then: d.Created({ id: "id-1", name: "Groceries", at: "2026-01-01T00:00:00Z" }),
     })
-  chapters({ Ch: [slice, view()] })
+  view()
   const feed = feedOf([{ default: m.model("x") }])
   assert.deepEqual(feed.model.slices[0]?.mappings, { Created: { at: "generate(id, name)" } })
   assert.deepEqual(drawn(feed).chapters[0]?.slices[0]?.mapping, {
@@ -327,8 +320,7 @@ test("m.generate() in a specification is one value of its field's type wherever 
     fixture()
     m.event("Moved", fields)
     m.view("Moves", { ...fields, id: t.string().key() })
-    const shown = m
-      .slice()
+    m.slice()
       .view(d.Moves)
       .event(d.Moved)
       .actor(d.User)
@@ -351,7 +343,6 @@ test("m.generate() in a specification is one value of its field's type wherever 
         given: d.Moved({ id: m.generate() }),
         then: d.Moves({ id: m.generate() }),
       })
-    chapters({ Ch: [shown] })
     return { default: m.model("x") }
   }
   const feed = feedOf([model()], { partial: true })
@@ -369,8 +360,7 @@ test("m.generate() nested in a list is one value of its field's type, as at the 
   const Item = t.object({ itemId: t.uuid(), price: t.number() })
   m.event("Added", { id: t.string(), itemId: t.uuid(), price: t.number() })
   m.view("Cart", { id: t.string().key(), items: t.array(Item) })
-  const shown = m
-    .slice()
+  m.slice()
     .view(d.Cart)
     .event(d.Added, (c: C) => ({ items: m.generate(c.Added) }))
     .actor(d.User)
@@ -381,7 +371,6 @@ test("m.generate() nested in a list is one value of its field's type, as at the 
         then: d.Cart({ id: "c-1", items: [{ itemId, price: 2 }] }),
       }
     })
-  chapters({ Ch: [shown] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     [...(feed.errors ?? []), ...(feed.warnings ?? [])].filter((m) => m.message.includes('"lists"')),
@@ -398,8 +387,7 @@ test("an example Zod refuses is an error naming the spec and where in it, and th
   fixture()
   const Item = t.object({ itemId: t.uuid() })
   m.view("Cart", { id: t.string().key(), items: t.array(Item) })
-  const shown = m
-    .slice()
+  m.slice()
     .view(d.Cart)
     .event(d.Created)
     .actor(d.User)
@@ -407,7 +395,6 @@ test("an example Zod refuses is an error naming the spec and where in it, and th
       given: d.Created(list),
       then: d.Cart({ id: "list-1", items: [{ itemId: 7 }] }),
     })
-  chapters({ Ch: [shown] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   drawn(feed)
   assert.deepEqual(
@@ -425,13 +412,12 @@ test("an example Zod refuses is an error naming the spec and where in it, and th
 
 test("a specification written as a function runs at assembly, so its examples may be declared below it; one that throws is an error", () => {
   fixture()
-  const shown = unspecified()
+  unspecified()
     .spec("A list is created", () => ({ when: creates, then: d.Created(list) }))
     .spec("A list is renamed", () => {
       throw new Error("renames is not defined")
     })
   const creates = d.Create(list)
-  chapters({ Ch: [shown] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   drawn(feed)
   assert.deepEqual(feed.model.slices[0]?.specifications[0]?.when?.[0]?.examples, [list])
@@ -452,8 +438,7 @@ test("a command field no event records is an error where its slice is written, w
   const model = (recorded: boolean) => {
     fixture("Created")
     m.event("Created", { id: t.string(), slug: t.string() })
-    const slice = m
-      .slice()
+    m.slice()
       .command(d.Create)
       .event(d.Created, (c: C) => ({
         slug: recorded ? m.generate(c.Create.name) : m.generate(),
@@ -462,7 +447,6 @@ test("a command field no event records is an error where its slice is written, w
         when: d.Create(list),
         then: d.Created({ id: "list-1", slug: "groceries" }),
       })
-    chapters({ Ch: [slice] })
     return { default: m.model("x") }
   }
   const message =
@@ -482,7 +466,7 @@ test("a call sends out only the command fields its external event carries, which
   m.external("Remote")
   m.event("Answered", { id: t.string() }).external(d.Remote)
   m.command("Ask", { id: t.string(), note: t.string() })
-  chapters({ Ch: [m.slice().command(d.Ask).event(d.Answered).actor(d.User).service(d.Svc)] })
+  m.slice().command(d.Ask).event(d.Answered).actor(d.User).service(d.Svc)
   const json = feedOf([{ default: m.model("x") }], { partial: true })
   const [said, ...more] = (json.errors ?? []).filter((m) => m.message.includes("is never recorded"))
   assert.deepEqual(more, [])
@@ -495,13 +479,11 @@ test("a call sends out only the command fields its external event carries, which
 test("a command field that filters a query after the command is used", () => {
   fixture()
   m.event("Renamed", { id: t.string() })
-  const rename = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .query(d.Table, (c: C) => ({ id: c.Create.id, name: c.Create.name }))
     .event(d.Renamed)
     .actor(d.User)
-  chapters({ Ch: [rename] })
   const json = feedOf([{ default: m.model("x") }], { partial: true })
   assert.ok(!json.errors?.some((m) => m.message.includes("is never recorded")))
 })
@@ -509,12 +491,10 @@ test("a command field that filters a query after the command is used", () => {
 test("a mapping that returns a whole command records only the fields its event has", () => {
   fixture()
   m.event("Renamed", { id: t.string() })
-  const rename = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Renamed, (c: C) => c.Create)
     .actor(d.User)
-  chapters({ Ch: [rename] })
   const json = feedOf([{ default: m.model("x") }], { partial: true })
   assert.ok(
     json.errors?.some((m) =>
@@ -536,8 +516,7 @@ test("a mapping recognises a source field, a t.literal() and m.generate(); a sch
       label: t.string(),
       size: t.number(),
     })
-    const slice = m
-      .slice()
+    m.slice()
       .command(d.Create)
       .event(d.Created, (c: C) => ({
         alias: c.Create.id,
@@ -548,7 +527,7 @@ test("a mapping recognises a source field, a t.literal() and m.generate(); a sch
         when: d.Create(list),
         then: d.Created({ ...list, alias: "list-1", label: "x", size: 2 }),
       })
-    chapters({ Ch: [slice, view()] })
+    view()
     return [{ default: m.model("x") }]
   }
   const label =
@@ -667,8 +646,7 @@ test("an event no slice records is one line, at the slices that react to it", ()
   const created = d.Created({ id: "1", name: "n" })
   m.command("Process", { id: t.string(), name: t.string() })
   m.event("Processed", { id: t.string() })
-  const processor = m
-    .slice("Processor")
+  m.slice("Processor")
     .automation(d.Created)
     .command(d.Process)
     .event(d.Processed)
@@ -676,13 +654,12 @@ test("an event no slice records is one line, at the slices that react to it", ()
     .spec("two", { given: created, when: d.Process({ id: "1" }), then: d.Processed({ id: "1" }) })
   m.command("Rename", { id: t.string() })
   m.event("Renamed", { id: t.string() })
-  const assumes = m
-    .slice()
+  m.slice()
     .command(d.Rename)
     .event(d.Renamed)
     .actor(d.User)
     .spec("renames", { given: created, when: d.Rename({ id: "1" }), then: d.Renamed({ id: "1" }) })
-  chapters({ Ch: [processor, view()], Other: [assumes] })
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.messages?.filter((m) => m.message.includes("nothing records it")),
@@ -779,12 +756,10 @@ test("an event of ours that maps a field the command shares from the external ev
   m.external("Remote")
   m.event("Answered", { id: t.string() }).external(d.Remote)
   m.event("Kept", { id: t.string() })
-  const ask = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Answered)
     .event(d.Kept, (c: C) => ({ id: c.Answered.id }))
-  chapters({ Ch: [ask] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   const kept = feed.model.slices[0]?.events.find((e) => e.title === "Kept")
   assert.deepEqual(
@@ -802,13 +777,11 @@ test("an event of ours is drawn only from the external event whose fields it kee
   m.event("Answered", { page: t.string() }).external(d.Remote)
   m.event("Refused", { reason: t.string() }).external(d.Remote)
   m.event("Failed", { id: t.string(), reason: t.string() })
-  const ask = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Answered)
     .event(d.Refused)
     .event(d.Failed, (c: C) => ({ reason: c.Refused.reason }))
-  chapters({ Ch: [ask] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   const failed = feed.model.slices[0]?.events.find((e) => e.title === "Failed")
   assert.deepEqual(
@@ -826,8 +799,7 @@ test("the external event a call gets back fills an event of ours after it, in th
   m.event("Answered", { id: t.string(), detail: t.string() }).external(d.Remote)
   m.command("Ask", { id: t.string(), name: t.string() })
   m.event("Kept", { id: t.string(), name: t.string(), detail: t.string(), said: t.string() })
-  const ask = m
-    .slice()
+  m.slice()
     .command(d.Ask)
     .event(d.Answered)
     .event(d.Kept, (c: C) => ({ id: c.Ask.id, said: c.Answered.detail }))
@@ -840,7 +812,6 @@ test("the external event a call gets back fills an event of ours after it, in th
         d.Kept({ ...list, detail: "Two aisles over", said: "Two aisles over" }),
       ],
     })
-  chapters({ Ch: [ask] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     [...(feed.errors ?? []), ...(feed.warnings ?? [])]
@@ -866,9 +837,8 @@ test("the external event a call gets back fills an event of ours after it, in th
 
 test("a view refuses an external event, which isn't stored", () => {
   const modules = () => {
-    const specified = specifiedCall("Create", "Created")
-    const projected = m
-      .slice()
+    specifiedCall("Create", "Created")
+    m.slice()
       .view(d.Table)
       .event(d.Answered, (c: C) => ({ id: c.Answered.id }))
       .actor(d.User)
@@ -876,7 +846,6 @@ test("a view refuses an external event, which isn't stored", () => {
         given: d.Answered({ ...list, detail: "Two aisles over" }),
         then: d.Table(list),
       })
-    chapters({ Ch: [specified, projected] })
     return [{ default: m.model("x") }]
   }
   const message =
@@ -889,7 +858,7 @@ test("a view refuses an external event, which isn't stored", () => {
 })
 
 test("an external event we produce is published, and needs no translation", () => {
-  chapters({ Ch: [specifiedCall("Create", "Created", "Table")] })
+  specifiedCall("Create", "Created", "Table")
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.equal(json.messages, undefined)
 })
@@ -898,12 +867,12 @@ test("an external event only a given has is still left to translate: a warning",
   fixture()
   m.external("Remote")
   m.event("Answered", { id: t.string(), detail: t.string() }).external(d.Remote)
-  const after = create().spec("A list is created after an answer", {
+  create().spec("A list is created after an answer", {
     given: d.Answered({ id: "list-1", detail: "Two aisles over" }),
     when: d.Create(list),
     then: d.Created(list),
   })
-  chapters({ Ch: [after, view()] })
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(json.messages, [
     {
@@ -930,11 +899,11 @@ function outcomes(more = (created: Slice) => created) {
     .actor(d.User)
     .service(d.Svc)
     .spec("A list is created", { when: d.Create(list), then: d.Created(list) })
-  const shown = unspecifiedView(d.Refused).spec("A refused list stays as it was", {
+  unspecifiedView(d.Refused).spec("A refused list stays as it was", {
     given: [d.Created(list), d.Refused({ id: "list-1" })],
     then: d.Table(list),
   })
-  chapters({ Ch: [more(created), shown] })
+  more(created)
   return [{ default: m.model("x") }]
 }
 
@@ -967,7 +936,8 @@ test("a specification whose then has the outcome finishes it", () => {
 test("an event a view handles that no specification's given has is a missing specification", () => {
   const model = () => {
     fixture()
-    chapters({ Ch: [create(), unspecifiedView().spec(...nothing)] })
+    create()
+    unspecifiedView().spec(...nothing)
     return [{ default: m.model("x") }]
   }
   missing(
@@ -981,7 +951,8 @@ test("an event a view handles that no specification's given has is a missing spe
 test("a view with no specification is a missing specification", () => {
   const model = () => {
     fixture()
-    chapters({ Ch: [create(), unspecifiedView()] })
+    create()
+    unspecifiedView()
     return [{ default: m.model("x") }]
   }
   missing(
@@ -996,14 +967,14 @@ const hardware = { id: "list-2", name: "Hardware" }
 
 test("a state view's when is its context's values, a step titled with its screen", () => {
   fixture()
-  const byName = unspecifiedView()
+  create()
+  unspecifiedView()
     .context({ name: t.string() })
     .spec("Only Groceries shows", {
       given: [d.Created(list), d.Created(hardware)],
       when: { name: "Groceries" },
       then: d.Table(list),
     })
-  chapters({ Ch: [create(), byName] })
   const feed = feedOf([{ default: m.model("x") }])
   assert.deepEqual(feed.model.slices[1]?.specifications[0]?.when, [
     {
@@ -1018,11 +989,11 @@ test("a state view's when is its context's values, a step titled with its screen
 
 test("a then may describe its outcome in words beside its rows", () => {
   fixture()
-  const described = unspecifiedView().spec("Only Groceries shows", {
+  create()
+  unspecifiedView().spec("Only Groceries shows", {
     given: [d.Created(list), d.Created(hardware)],
     then: ["Hardware is archived", d.Table(list)],
   })
-  chapters({ Ch: [create(), described] })
   const feed = feedOf([{ default: m.model("x") }])
   assert.deepEqual(validate(feed.model), [])
   assert.deepEqual(feed.model.slices[1]?.specifications[0]?.then[0], {
@@ -1036,13 +1007,13 @@ test("a then may describe its outcome in words beside its rows", () => {
 
 test("a described outcome shows no event", () => {
   fixture()
-  const described = unspecified().spec("A list is created", {
+  unspecified().spec("A list is created", {
     when: d.Create(list),
     then: "The list exists",
   })
   const message =
     "Ch › Create  Created: missing specification. Add a .spec whose then has Created(…)."
-  chapters({ Ch: [described, view()] })
+  view()
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     feed.warnings?.map((m) => m.message),
@@ -1075,7 +1046,7 @@ test("a specification's given may hold events its slice does not handle", () => 
 })
 
 test("an external event a call ends in is an outcome", () => {
-  chapters({ Ch: [call("Create", "Created", "Table")] })
+  call("Create", "Created", "Table")
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.ok(
     json.messages?.some(
@@ -1089,14 +1060,14 @@ test("two slices claiming one service method", () => {
     fixture()
     m.command("Rename", { id: t.string(), name: t.string() })
     m.event("Renamed", { id: t.string(), name: t.string() })
-    const rename = m
-      .slice()
+    create()
+    m.slice()
       .command(d.Rename)
       .event(d.Renamed)
       .actor(d.User)
       .service(d.Svc, "Create")
       .spec("A list is renamed", { when: d.Rename(list), then: d.Renamed(list) })
-    chapters({ Ch: [create(), rename, view(d.Renamed)] })
+    view(d.Renamed)
     return { default: m.model("x") }
   }
   assert.throws(
@@ -1118,13 +1089,14 @@ test("two slices claiming one service method", () => {
 
 test("slices without a service claim no method", () => {
   fixture()
+  const created = create()
   const again = m
     .slice()
     .command(d.Create)
     .event(d.Created)
     .actor(d.User)
     .spec("A list is created again", { when: d.Create(list), then: d.Created(list) })
-  const json = assembled([create(), again, view()])
+  const json = assembled([created, again, view()])
   assert.equal(json.chapters[0]?.slices[1]?.ui, "Create")
 })
 
@@ -1152,8 +1124,7 @@ test("an automation's trigger no specification's given has is a missing specific
     fixture()
     m.command("Process", { id: t.string() })
     m.event("Processed", { id: t.string() })
-    const triggered = m
-      .slice("Processor")
+    m.slice("Processor")
       .automation(d.Created)
       .command(d.Process)
       .event(d.Processed)
@@ -1161,7 +1132,8 @@ test("an automation's trigger no specification's given has is a missing specific
         when: d.Process({ id: "list-1" }),
         then: d.Processed({ id: "list-1" }),
       })
-    chapters({ Ch: [create(), triggered, processedView()] })
+    create()
+    processedView()
     return [{ default: m.model("x") }]
   }
   missing(
@@ -1174,6 +1146,7 @@ test("an automation's trigger no specification's given has is a missing specific
 
 test("an automation's mapping fills its command from the trigger", () => {
   fixture()
+  const created = create()
   m.command("Process", { id: t.string(), label: t.string() })
   m.event("Processed", { id: t.string(), label: t.string().optional() })
   const processor = m
@@ -1186,7 +1159,7 @@ test("an automation's mapping fills its command from the trigger", () => {
       when: d.Process({ id: "list-1", label: "Groceries" }),
       then: d.Processed({ id: "list-1" }),
     })
-  const json = assembled([create(), processor, processedView()])
+  const json = assembled([created, processor, processedView()])
   assert.deepEqual(json.chapters[0]?.slices[1]?.mapping, { Process: { label: { from: "name" } } })
 })
 
@@ -1195,8 +1168,7 @@ test("a generated value in an automation's command has no source: an error", () 
     fixture()
     m.command("Process", { id: t.string(), label: t.string() })
     m.event("Processed", { id: t.string(), label: t.string().optional() })
-    const processor = m
-      .slice("Processor")
+    m.slice("Processor")
       .automation(d.Created)
       .command(d.Process, () => ({ label: m.generate() }))
       .event(d.Processed)
@@ -1205,7 +1177,8 @@ test("a generated value in an automation's command has no source: an error", () 
         when: d.Process({ id: "list-1", label: "x" }),
         then: d.Processed({ id: "list-1" }),
       })
-    chapters({ Ch: [create(), processor, processedView()] })
+    create()
+    processedView()
     return { default: m.model("x") }
   }
   const message =
@@ -1232,15 +1205,11 @@ test("the first system actor declared runs what names none, and .actor() names a
   m.event("Mailed", { id: t.string() })
   m.external("Remote")
   m.event("Answered", { id: t.string() }).external(d.Remote)
-  chapters({
-    Ch: [
-      create(),
-      m.slice("Processor").automation(d.Created).command(d.Process).event(d.Processed),
-      m.slice("Notifier").automation(d.Created).command(d.Mail).event(d.Mailed).actor(d.Mailer),
-      m.slice("Translator").translation(d.Answered).command(d.Mail).event(d.Mailed).actor(d.Mailer),
-      m.slice().view(d.Table).event(d.Created),
-    ],
-  })
+  create()
+  m.slice("Processor").automation(d.Created).command(d.Process).event(d.Processed)
+  m.slice("Notifier").automation(d.Created).command(d.Mail).event(d.Mailed).actor(d.Mailer)
+  m.slice("Translator").translation(d.Answered).command(d.Mail).event(d.Mailed).actor(d.Mailer)
+  m.slice().view(d.Table).event(d.Created)
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     feed.model.slices.map((s) => [s.title, s.actors?.map((a) => a.name), s.screens.length]),
@@ -1272,13 +1241,14 @@ test("the first system actor declared runs what names none, and .actor() names a
 
 test("a state view without a service is named by its view and has a screen", () => {
   fixture()
+  const created = create()
   const unserved = m
     .slice()
     .view(d.Table)
     .event(d.Created)
     .actor(d.User)
     .spec("A new list is a row", { given: d.Created(list), then: d.Table(list) })
-  const json = assembled([create(), unserved])
+  const json = assembled([created, unserved])
   const slice = json.chapters[0]?.slices[1]
   assert.deepEqual([slice?.name, slice?.ui], ["Table", "Table"])
 })
@@ -1328,6 +1298,7 @@ test("a slice with several actors draws a screen in each one's lane", () => {
 
 test("a .automation() automation polls the view", () => {
   fixture()
+  const created = create()
   m.command("Process", { id: t.string() })
   m.event("Processed", { id: t.string() })
   const processor = m
@@ -1340,7 +1311,7 @@ test("a .automation() automation polls the view", () => {
       when: d.Process({ id: "list-1" }),
       then: d.Processed({ id: "list-1" }),
     })
-  const json = assembled([create(), processor, processedView()])
+  const json = assembled([created, processor, processedView()])
   const slice = json.chapters[0]?.slices[1]
   assert.equal(slice?.automation, "Processor")
   assert.equal(slice?.trigger, undefined)
@@ -1354,7 +1325,8 @@ test("same-named streams from two modules are one lane", () => {
   // Declared again, as another module would: one lane by name.
   m.stream("Inventory")
   m.event("Recounted", { id: t.string() }).stream(d.Inventory)
-  chapters({ Ch: [create(), view()] })
+  create()
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(json.aggregates, [{ id: "inventory", name: "Inventory" }])
   assert.deepEqual(
@@ -1372,7 +1344,8 @@ test("a stream no event joins is an empty lane: a warning", () => {
   m.stream("Inventory")
   m.event("Created", { id: t.string(), name: t.string() }).stream(d.Inventory)
   m.stream("Returns")
-  chapters({ Ch: [create(), view()] })
+  create()
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(json.messages, [
     {
@@ -1415,13 +1388,12 @@ test("a screen no one sees is a warning, and one no slice names is storming, wit
   fixture()
   m.screen("Lock")
   m.screen("Home")
-  const unseen = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Created)
     .screen(d.Lock)
     .spec("A list is created", { when: d.Create(list), then: d.Created(list) })
-  chapters({ Ch: [unseen, view()] })
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(json.messages, [
     {
@@ -1435,7 +1407,9 @@ test("a screen no one sees is a warning, and one no slice names is storming, wit
 
 test("a view built by two slices is an error, so its columns are checked where they are written", () => {
   fixture()
-  chapters({ Ch: [create(), view(), view()] })
+  create()
+  view()
+  view()
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     feed.errors?.map((m) => [m.message, ui(m)]),
@@ -1451,7 +1425,8 @@ test("a view built by two slices is an error, so its columns are checked where t
 test("a column no event of the view's slice writes is reported", () => {
   fixture("Table")
   m.view("Table", { id: t.string().key(), name: t.string(), status: t.string() })
-  chapters({ Ch: [create(), view()] })
+  create()
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.messages?.map((m) => m.message),
@@ -1489,7 +1464,8 @@ test("a declaration in no slice is storming: unfinished, so a warning says what 
   fixture()
   m.event("Loose", { id: t.string() })
   m.command("Idle", { id: t.string() })
-  chapters({ Ch: [create(), view()] })
+  create()
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.messages?.map((m) => [m.kind, m.message, m.element, m.slice]),
@@ -1512,12 +1488,12 @@ test("a declaration in no slice is storming: unfinished, so a warning says what 
 
 test("everything is on the timeline in declaration order until organized into slices and chapters", () => {
   m.stream("Notes")
-  m.chapter("Capture", 1)
   m.event("NoteCaptured", { noteId: t.uuid() }).stream(d.Notes)
   m.event("NoteFiled", { noteId: t.uuid() }).stream(d.Notes)
   m.event("NoteArchived", { noteId: t.uuid() }).stream(d.Notes)
   m.command("FileNote", { noteId: t.uuid() })
-  m.slice().command(d.FileNote).event(d.NoteFiled).chapter(d.Capture)
+  m.chapter("Capture", 1)
+  m.slice().command(d.FileNote).event(d.NoteFiled)
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   // A slice sits where the first of its elements is declared.
   assert.deepEqual(
@@ -1545,13 +1521,13 @@ test("everything is on the timeline in declaration order until organized into sl
 })
 
 test("chapters group their slices, and what is in no chapter follows the column declared before it", () => {
-  m.chapter("Late", 2)
-  m.chapter("Early", 1)
   for (const name of ["C", "A", "X", "B", "Y"]) m.event(name, { id: t.string() })
   for (const name of ["DoC", "DoA", "DoB"]) m.command(name, { id: t.string() })
   m.slice().command(d.DoC).event(d.C)
-  m.slice().command(d.DoA).event(d.A).chapter(d.Late)
-  m.slice().command(d.DoB).event(d.B).chapter(d.Early)
+  m.chapter("Late", 2)
+  m.slice().command(d.DoA).event(d.A)
+  m.chapter("Early", 1)
+  m.slice().command(d.DoB).event(d.B)
   const board = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     board.chapters.map((c) => [c.name, c.slices.map((s) => s.name)]),
@@ -1566,12 +1542,12 @@ test("chapters group their slices, and what is in no chapter follows the column 
 })
 
 test("a message names its slice by an id no other slice has, so of two slices with one name only its own is marked", () => {
-  fixture()
+  fixture("Ch")
   m.chapter("Lists", 1)
+  create()
+  view()
   m.chapter("Imports", 2)
-  create().chapter(d.Lists)
-  view().chapter(d.Lists)
-  m.slice().command(d.Create).event(d.Created).chapter(d.Imports)
+  m.slice().command(d.Create).event(d.Created)
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     feed.model.slices.map((s) => [s.id, s.title, s.context]),
@@ -1605,7 +1581,7 @@ test("a partial assembly lists the warnings and draws each declaration in no sli
   m.stream("Games")
   m.event("Started", { id: t.string() }).stream(d.Games)
   m.event("Ended", { id: t.string() }).stream(d.Games)
-  chapters({ Ch: [create()] })
+  create()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.messages?.map((m) => [m.kind, m.message, ui(m)]),
@@ -1657,7 +1633,7 @@ test("a partial assembly lists the warnings and draws each declaration in no sli
 test("an actor in no slice is still one of the model's actors", () => {
   fixture()
   m.actor("Bartender")
-  chapters({ Ch: [create()] })
+  create()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.actors.map((a) => a.id),
@@ -1671,7 +1647,8 @@ test("an external event is drawn in its system's lane", () => {
   m.event("TaskMoved", { taskId: t.string() }).external(d.Calendar)
   m.command("Connect", { accountId: t.string() })
   m.event("Connected", { accountId: t.string() })
-  chapters({ Ch: [m.slice().translation(d.Authenticated).command(d.Connect).event(d.Connected)] })
+  m.chapter("Ch", 1)
+  m.slice().translation(d.Authenticated).command(d.Connect).event(d.Connected)
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.chapters.map((c) => [c.name, c.slices.map((s) => s.name)]),
@@ -1689,18 +1666,17 @@ test("an external event is drawn in its system's lane", () => {
 // --- Chapters -----------------------------------------------------------------
 
 test("chapters come in the order of their numbers, each with its slices in the order written", () => {
-  fixture()
+  fixture("Ch")
   m.chapter("Second", 2)
+  view()
   m.chapter("First", 1).note("Where it starts.")
-  // The same chapter, declared again as another module would, is one chapter.
-  m.chapter("Second", 2)
-  view().chapter(d.Second)
-  create().chapter(d.Second)
   m.slice("Recreate")
     .command(d.Create)
     .event(d.Created)
     .spec("A list is created", { when: d.Create(list), then: d.Created(list) })
-    .chapter(d.First)
+  // The same chapter, declared again as another module would, continues it.
+  m.chapter("Second", 2)
+  create()
   const json = assembleModules([{ default: m.model("x") }])
   assert.deepEqual(
     json.chapters.map((c) => [c.name, c.slices.map((s) => s.name)]),
@@ -1726,11 +1702,11 @@ test("a file that imports an example from a later chapter's file still comes fir
 })
 
 test("chapters of one number keep the order declared", () => {
-  fixture()
+  fixture("Ch")
   m.chapter("A", 1)
+  view()
   m.chapter("B", 1)
-  create().chapter(d.B)
-  view().chapter(d.A)
+  create()
   const json = assembleModules([{ default: m.model("x") }])
   assert.deepEqual(
     json.chapters.map((c) => c.name),
@@ -1739,12 +1715,12 @@ test("chapters of one number keep the order declared", () => {
 })
 
 test("a chapter with no number is 0, so removing a number keeps the chapter ahead", () => {
-  fixture()
+  fixture("Ch")
   m.chapter("Capture")
+  create()
   m.chapter("Filing", 2)
+  view()
   m.chapter("Review", -1)
-  create().chapter(d.Capture)
-  view().chapter(d.Filing)
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.chapters.map((c) => c.name),
@@ -1757,8 +1733,8 @@ test("a second .note() adds another, each with its kind, info by default, on a s
   m.event("Created", { id: t.string(), name: t.string() })
     .note("Recorded once.")
     .note("Never edited?", "question")
-  const noted = create().note("Slow.", "critical").note("Cached.")
-  chapters({ Ch: [noted, view()] })
+  create().note("Slow.", "critical").note("Cached.")
+  view()
   const feed = feedOf([{ default: m.model("x") }])
   const [slice] = feed.model.slices
   assert.deepEqual(slice?.comments, [
@@ -1782,82 +1758,23 @@ test("a second .note() adds another, each with its kind, info by default, on a s
 
 test("a chapter no slice joins is drawn empty, as a warning", () => {
   fixture()
-  chapters({ Ch: [create(), view()] })
+  create()
+  view()
   m.chapter("Later", 2)
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(json.chapters.at(-1), { name: "Later", slices: [] })
   assert.deepEqual(json.messages, [
     {
       kind: "warning",
-      message: "Later: no slices. Add .chapter(d.Later) to one.",
+      message: 'Later: no slices. Write one below m.chapter("Later").',
       element: "",
     },
   ])
   assert.equal(layout(json).chapters.at(-1)?.title, "Later")
 })
 
-test("a slice joins one chapter", () => {
-  fixture()
-  m.chapter("A", 1)
-  m.chapter("B", 2)
-  view().chapter(d.A)
-  create().chapter(d.A).chapter(d.B)
-  assert.throws(
-    () => assembleModules([{ default: m.model("x") }]),
-    /^Error: Create: joins A and B\. Keep one \.chapter\(\)\.$/,
-  )
-})
-
-test("a partial assembly draws a slice in two chapters in the first, and lists it", () => {
-  fixture()
-  m.chapter("A", 1)
-  m.chapter("B", 2)
-  for (const s of [create(), view()]) s.chapter(d.A)
-  m.slice().command(d.Create).event(d.Created).chapter(d.A).chapter(d.B)
-  const json = assembleModules([{ default: m.model("x") }], { partial: true })
-  assert.deepEqual(
-    json.chapters.map((c) => [c.name, c.slices.length]),
-    [
-      ["A", 3],
-      ["B", 0],
-    ],
-  )
-  assert.ok(
-    json.messages?.some(
-      (m) =>
-        m.message === "Create: joins A and B. Keep one .chapter()." && ui(m) === "joins A and B",
-    ),
-  )
-})
-
-test("a chapter a slice joins that nothing declares", () => {
-  const modules = () => {
-    fixture("Table")
-    create().chapter(d.Later)
-    return [{ default: m.model("x") }]
-  }
-  const message = 'Create  Later: not declared. Declare it with m.chapter("Later").'
-  const partial = feedOf(modules(), { partial: true })
-  assert.deepEqual(
-    [...(partial.errors ?? []), ...(partial.warnings ?? [])]
-      .filter((m) => m.slice === "create")
-      .map((m) => m.message),
-    [
-      message,
-      "Create  Created: unused. Add .automation(d.Created), or .event(d.Created) to a state view.",
-    ],
-  )
-  assert.deepEqual(
-    drawn(partial).chapters.map((c) => [c.name, c.slices.map((s) => s.name)]),
-    [["", ["Create"]]],
-  )
-  assert.throws(() => feedOf(modules()), { message })
-})
-
-// --- Slices in no chapter -----------------------------------------------------
-
 test("a slice in no chapter is drawn where it is declared, and is not left to do: chapters are optional", () => {
-  fixture()
+  fixture("Ch")
   const base = m.slice().command(d.Create).event(d.Created)
   base.actor(d.User)
   base.service(d.Svc)
@@ -1877,8 +1794,7 @@ test("a slice in no chapter is drawn where it is declared, and is not left to do
 test("a state view's context written as it once was, as a query, is drawn without it", () => {
   fixture()
   // .context() declares the context, and .query() takes d.Name.
-  const shown = m.slice().view(d.Table).event(d.Created).query({ id: t.string() })
-  chapters({ Ch: [shown] })
+  m.slice().view(d.Table).event(d.Created).query({ id: t.string() })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     drawn(feed)
@@ -1909,7 +1825,7 @@ test("a slice missing part of its core is drawn with the rest; no event is an er
       view(),
     ]
   }
-  chapters({ Ch: slices() })
+  slices()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.chapters[0]?.slices.map((s) => [s.name, s.command, s.events]),
@@ -1949,11 +1865,10 @@ test("a slice missing part of its core is drawn with the rest; no event is an er
 
 test("a mapping that throws is an error, naming its slice, which is drawn whole", () => {
   fixture()
-  const throws = m
-    .slice()
+  m.slice()
     .command(d.Create)
     .event(d.Created, () => ({ id: m.generate("id") }))
-  chapters({ Ch: [throws, view()] })
+  view()
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.chapters[0]?.slices.map((s) => [s.name, s.command, s.events]),
@@ -1996,12 +1911,8 @@ test("an example names its declaration in the assembly it is in, so one example 
   const created = d.Created(list)
   const twice = () => {
     fixture()
-    chapters({
-      Ch: [
-        create(),
-        unspecifiedView().spec("A list is a row", { given: created, then: d.Table(list) }),
-      ],
-    })
+    create()
+    unspecifiedView().spec("A list is a row", { given: created, then: d.Table(list) })
     const { errors, warnings } = feedOf([{ default: m.model("x") }], { partial: true })
     return [errors, warnings]
   }
@@ -2091,9 +2002,7 @@ test("a trigger nothing emits yet is drawn on its own, where it is declared", ()
   fixture("Create", "Table")
   m.command("Process", { id: t.string() })
   m.event("Processed", { id: t.string() })
-  chapters({
-    Ch: [m.slice("Processor").automation(d.Created).command(d.Process).event(d.Processed)],
-  })
+  m.slice("Processor").automation(d.Created).command(d.Process).event(d.Processed)
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.chapters.map((c) => [c.name, c.slices.map((s) => [s.name, s.events])]),
@@ -2111,8 +2020,7 @@ test("an example's nested values are printed", () => {
   fixture("Create", "Created", "Table")
   m.command("Order", { id: t.string(), items: t.array(t.object({ name: t.string() })) })
   m.event("Ordered", { id: t.string(), items: t.array(t.object({ name: t.string() })) })
-  const slice = m
-    .slice()
+  m.slice()
     .command(d.Order)
     .event(d.Ordered)
     .actor(d.User)
@@ -2121,7 +2029,6 @@ test("an example's nested values are printed", () => {
       when: d.Order({ id: "1", items: [{ name: "a" }, { name: "b" }] }),
       then: d.Ordered({ id: "1", items: [{ name: "a" }] }),
     })
-  chapters({ Ch: [slice] })
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   const spec = json.chapters[0]?.slices[0]?.tests[0]
   assert.deepEqual(
@@ -2134,13 +2041,12 @@ test("a list view's fields are an array of its rows, and it is drawn as a list",
   m.event("Captured", { noteId: t.string() })
   m.event("Edited", { noteId: t.string() })
   m.view("Activity", t.array({ noteId: t.string().key(), what: t.string() }))
-  const projection = m
-    .slice()
+  m.chapter("Ch", 1)
+  m.slice()
     .view(d.Activity)
     .event(d.Captured, () => ({ what: t.literal("captured") }))
     .event(d.Edited, () => ({ what: t.literal("edited") }))
     .context({ noteId: t.string() })
-  chapters({ Ch: [projection] })
   const feed = feedOf([{ default: m.model("x") }], { partial: true })
   const [table] = feed.model.slices.find((s) => s.title === "Activity")?.readmodels ?? []
   assert.deepEqual([table?.fields.type, table?.key], ["array", ["noteId"]])
@@ -2167,29 +2073,25 @@ test("a specification illustrates behavior: assembly does not replay its given t
   const captured = (text: string) => d.NoteCaptured({ noteId: "n-1", text })
   const filed = (noteId: string) => d.NoteFiled({ noteId })
   const synced = d.NoteSynced({ noteId: "n-1" })
-  const inbox = m
-    .slice()
+  m.slice()
     .view(d.Inbox)
     .event(d.NoteCaptured)
     .spec("Two captures merge", {
       given: [captured("buy milk"), captured("buy eggs")],
       then: d.Inbox({ noteId: "n-1", text: "buy milk & eggs" }),
     })
-  const queue = m
-    .slice()
+  m.slice()
     .view(d.NotesToSync)
     .event(d.NoteFiled)
     .spec("A synced note leaves the queue", {
       given: [filed("n-1"), filed("n-2"), synced],
       then: d.NotesToSync({ noteId: "n-2" }),
     })
-  const syncer = m
-    .slice("Syncer")
+  m.slice("Syncer")
     .automation(d.NotesToSync)
     .command(d.SyncNote)
     .event(d.NoteSynced)
     .spec("A synced note is not synced again", { given: [filed("n-1"), synced], then: [] })
-  chapters({ Ch: [inbox, queue, syncer] })
   const json = assembleModules([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     (json.messages ?? []).filter((m) => /isn't valid in "/.test(m.message)),
@@ -2251,62 +2153,54 @@ const archiveItem = () =>
 test("the book's ArchiveItem slice: a price change archives the item in the cart that holds it", () => {
   cart()
   const added = d.ItemAdded({ aggregateId: cartId, itemId, productId, price: 10 })
-  const story = [
-    m
-      .slice()
-      .command(d.CreateCart)
-      .event(d.CartCreated)
-      .actor(d.User)
-      .spec("A cart is created", {
-        when: d.CreateCart({ aggregateId: cartId }),
-        then: d.CartCreated({ aggregateId: cartId }),
-      }),
-    m
-      .slice()
-      .command(d.AddItem)
-      .event(d.ItemAdded)
-      .actor(d.User)
-      .spec("An item is added", {
-        when: d.AddItem({ aggregateId: cartId, itemId, productId, price: 10 }),
-        then: added,
-      }),
-    m
-      .slice()
-      .command(d.ChangePrice)
-      .event(d.PriceChanged)
-      .actor(d.User)
-      .spec("A price changes", {
-        when: d.ChangePrice({ productId, oldPrice: 10, newPrice: 12 }),
-        then: d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
-      }),
-    m
-      .slice()
-      .view(d.CartsWithProducts)
-      .event(d.ItemAdded)
-      .spec("An added item is in its cart", {
-        given: added,
-        then: d.CartsWithProducts({ aggregateId: cartId, productId, itemId }),
-      }),
-    archiveItem().spec("A price change archives the item", {
-      given: [
-        d.CartCreated({ aggregateId: cartId }),
-        added,
-        d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
-      ],
-      when: d.ArchiveItem({ aggregateId: cartId, productId }),
-      then: d.ItemArchived({ aggregateId: cartId, itemId }),
-    }),
-    m
-      .slice()
-      .view(d.ArchivedItems)
-      .event(d.ItemArchived)
-      .actor(d.User)
-      .spec("An archived item is listed", {
-        given: d.ItemArchived({ aggregateId: cartId, itemId }),
-        then: d.ArchivedItems({ aggregateId: cartId, itemId }),
-      }),
-  ]
-  chapters({ Ch: story })
+  m.slice()
+    .command(d.CreateCart)
+    .event(d.CartCreated)
+    .actor(d.User)
+    .spec("A cart is created", {
+      when: d.CreateCart({ aggregateId: cartId }),
+      then: d.CartCreated({ aggregateId: cartId }),
+    })
+  m.slice()
+    .command(d.AddItem)
+    .event(d.ItemAdded)
+    .actor(d.User)
+    .spec("An item is added", {
+      when: d.AddItem({ aggregateId: cartId, itemId, productId, price: 10 }),
+      then: added,
+    })
+  m.slice()
+    .command(d.ChangePrice)
+    .event(d.PriceChanged)
+    .actor(d.User)
+    .spec("A price changes", {
+      when: d.ChangePrice({ productId, oldPrice: 10, newPrice: 12 }),
+      then: d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
+    })
+  m.slice()
+    .view(d.CartsWithProducts)
+    .event(d.ItemAdded)
+    .spec("An added item is in its cart", {
+      given: added,
+      then: d.CartsWithProducts({ aggregateId: cartId, productId, itemId }),
+    })
+  archiveItem().spec("A price change archives the item", {
+    given: [
+      d.CartCreated({ aggregateId: cartId }),
+      added,
+      d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
+    ],
+    when: d.ArchiveItem({ aggregateId: cartId, productId }),
+    then: d.ItemArchived({ aggregateId: cartId, itemId }),
+  })
+  m.slice()
+    .view(d.ArchivedItems)
+    .event(d.ItemArchived)
+    .actor(d.User)
+    .spec("An archived item is listed", {
+      given: d.ItemArchived({ aggregateId: cartId, itemId }),
+      then: d.ArchivedItems({ aggregateId: cartId, itemId }),
+    })
   const feed = feedOf([{ default: m.model("x") }])
   assert.deepEqual([feed.errors, feed.warnings], [undefined, undefined])
   drawn(feed)
@@ -2329,8 +2223,8 @@ test("the book's ArchiveItem slice: a price change archives the item in the cart
 test("an event nothing uses is one line, naming every slice that records it", () => {
   fixture()
   m.command("Recreate", { id: t.string(), name: t.string() })
-  const again = m.slice().command(d.Recreate).event(d.Created)
-  chapters({ Ch: [unspecified(), again] })
+  unspecified()
+  m.slice().command(d.Recreate).event(d.Created)
   const json = feedOf([{ default: m.model("x") }], { partial: true })
   assert.deepEqual(
     json.warnings?.flatMap((m) => (m.message.includes("unused") ? [m.message] : [])),
@@ -2346,25 +2240,19 @@ test("t.literal([]) sets the empty list, a constant", () => {
   m.event("Planned", { weekOf: t.string() })
   m.view("Groceries", { weekOf: t.string().key(), added: t.array(t.string()) })
   const week = { weekOf: "2026-11-23" }
-  chapters({
-    Ch: [
-      m
-        .slice()
-        .command(d.Plan)
-        .event(d.Planned)
-        .actor(d.User)
-        .spec("A week is planned", { when: d.Plan(week), then: d.Planned(week) }),
-      m
-        .slice()
-        .view(d.Groceries)
-        .event(d.Planned, () => ({ added: t.literal([]) }))
-        .actor(d.User)
-        .spec("A new week has nothing added", {
-          given: d.Planned(week),
-          then: d.Groceries({ ...week, added: [] }),
-        }),
-    ],
-  })
+  m.slice()
+    .command(d.Plan)
+    .event(d.Planned)
+    .actor(d.User)
+    .spec("A week is planned", { when: d.Plan(week), then: d.Planned(week) })
+  m.slice()
+    .view(d.Groceries)
+    .event(d.Planned, () => ({ added: t.literal([]) }))
+    .actor(d.User)
+    .spec("A new week has nothing added", {
+      given: d.Planned(week),
+      then: d.Groceries({ ...week, added: [] }),
+    })
   const feed = feedOf([{ default: m.model("x") }])
   const groceries = feed.model.slices.find((s) => s.title === "Groceries")
   assert.deepEqual(groceries?.mappings, { Planned: { added: "= []" } })

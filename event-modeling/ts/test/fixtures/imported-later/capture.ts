@@ -13,7 +13,6 @@ m.view("Inbox", { noteId: t.string().key(), filed: t.boolean() })
 m.slice()
   .command(d.CreateNote)
   .event(d.NoteCreated)
-  .chapter(d.Capture)
   .spec("A note is created", {
     when: d.CreateNote({ noteId: "note-1" }),
     then: d.NoteCreated({ noteId: "note-1" }),
@@ -23,7 +22,6 @@ m.slice()
   .view(d.Inbox)
   .event(d.NoteCreated, () => ({ filed: t.literal(false) }))
   .event(d.NoteFiled, () => ({ filed: t.literal(true) }))
-  .chapter(d.Capture)
   .actor(d.Writer)
   .spec("A filed note shows filed", {
     given: [d.NoteCreated({ noteId: "note-1" }), filed],

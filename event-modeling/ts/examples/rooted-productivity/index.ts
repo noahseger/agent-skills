@@ -12,9 +12,4 @@ m.service("Service", "Foo")
 
 m.command("PlanWeek", {})
 
-m.slice()
-  .command(d.PlanWeek)
-  .event(d.WeekPlanned)
-  .chapter(d.WeekPlanning)
-  .actor(d.User)
-  .service(d.Service)
+m.slice().command(d.PlanWeek).event(d.WeekPlanned).actor(d.User).service(d.Service)

@@ -118,7 +118,6 @@ m.slice("ReceivePairing")
     sideToMove: t.literal("white"),
     ply: t.literal(0),
   }))
-  .chapter(d.GameSetup)
   .note("The pairing is translated, never stored. The starting position is ours to supply.")
   .spec("Round 5 board 1 pairing starts a classical game", {
     given: pairing,
@@ -138,7 +137,6 @@ m.slice("ReceivePairing")
 m.slice()
   .view(d.GamePairing)
   .event(d.GameStarted)
-  .chapter(d.GameSetup)
   .spec("Pairing identity available after the game starts", {
     given: gameStarted,
     then: d.GamePairing({
@@ -158,7 +156,6 @@ m.slice("ClockStarter")
     blackTimeMs: m.generate(c.StartClock.baseMinutes),
     runningSide: t.literal("white"),
   }))
-  .chapter(d.GameSetup)
   .spec("White's clock starts at 90 minutes", {
     given: gameStarted,
     when: d.StartClock({ gameId: "otb-2024-ct-r5-b1", baseMinutes: 90, incrementSeconds: 30 }),

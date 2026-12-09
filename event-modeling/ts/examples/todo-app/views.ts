@@ -47,7 +47,6 @@ m.slice()
   .event(d.ListCompleted, () => ({ status: t.literal("completed") }))
   .event(d.ListDeleted, () => ({ status: t.literal("deleted") }))
   .context({ userId: t.string() })
-  .chapter(d.Views)
   .actor(d.User)
   .service(d.TodoService, "ListTodoLists")
   .spec("A new list shows with no items", {
@@ -112,7 +111,6 @@ m.slice()
   .event(d.ItemCompleted, () => ({ done: t.literal(true) }))
   .event(d.ItemDeleted, () => ({ deleted: t.literal(true) }))
   .context({ listId: t.string() })
-  .chapter(d.Views)
   .actor(d.User)
   .screen(d.ListScreen)
   .service(d.TodoService, "GetList")
@@ -170,7 +168,6 @@ m.slice()
   .event(d.ItemCompleted, () => ({ done: t.literal(true) }))
   .event(d.ItemDeleted, () => ({ deleted: t.literal(true) }))
   .context({ text: t.string() })
-  .chapter(d.Views)
   .actor(d.User)
   .service(d.TodoService, "SearchItems")
   .spec("An added item shows as not done", {
@@ -214,7 +211,6 @@ m.slice("ListCompleter")
   .command(d.CompleteList)
   .query(d.TodoList, (c) => ({ userId: c.CompleteList.userId, listId: c.CompleteList.listId }))
   .event(d.ListCompleted)
-  .chapter(d.Automations)
   .spec("List completes when every item is done", {
     given: [groceries, milk, milkDone],
     when: d.CompleteList({ userId: "u-1", listId: "list-1" }),
@@ -237,7 +233,6 @@ m.slice()
   .translation(d.TaskScheduled)
   .command(d.AddItem)
   .event(d.ItemAdded, (c) => ({ title: c.AddItem.text }))
-  .chapter(d.Integrations)
   .spec("A scheduled task becomes an item", {
     given: [
       groceries,

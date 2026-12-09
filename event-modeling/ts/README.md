@@ -85,11 +85,11 @@ that can come next.
 A slice is complete once it has its command and an event, or its view and an event. Before then it
 compiles, the diagram draws it as far as it goes, and what it lacks is a warning; `.spec()` waits for its
 events. `.event()` again adds an event the command can record. `.query()` reads a view, before the
-events. `.context()` gives a state view the fields each read brings, `.spec()` adds a specification,
-and `.chapter()` puts the slice in a chapter. A state change or state view also takes `.actor()`,
+events. `.context()` gives a state view the fields each read brings, and `.spec()` adds a
+specification. A state change or state view also takes `.actor()`,
 `.screen()` and `.service()`, and needs none of them. An automation or a translation takes
-`.actor()` for the system actor that runs it. `.chapter()`, `.actor()`, `.screen()`, `.service()`
-and `.note()` can come anywhere after the first step.
+`.actor()` for the system actor that runs it. `.actor()`, `.screen()`, `.service()` and `.note()`
+can come anywhere after the first step.
 
 ## Quickstart
 
@@ -149,11 +149,11 @@ m.stream("Lists")
 m.stream("Items")
 
 m.chapter("ListManagement", 1)
-m.chapter("Views", 2)
 ```
 
 `m.service()` takes its name and its protobuf package. A stream is a lane of events and a chapter a
-heading on the timeline; once a model declares a stream, every event must join one.
+heading on the timeline; once a model declares a stream, every event must join one. What you write
+below a chapter is in it.
 
 A state change slice: a user creates a list.
 
@@ -166,7 +166,6 @@ const groceries = d.ListCreated({ userId: "u-1", listId: "list-1", name: "Grocer
 m.slice()
   .command(d.CreateList)
   .event(d.ListCreated)
-  .chapter(d.ListManagement)
   .actor(d.User)
   .service(d.TodoService)
   .spec("A user creates a list", {
@@ -206,7 +205,6 @@ const milk = d.ItemAdded({ userId: "u-1", listId: "list-1", itemId: "item-1", ti
 m.slice()
   .command(d.AddItem)
   .event(d.ItemAdded, (c) => ({ title: c.AddItem.text }))
-  .chapter(d.ListManagement)
   .actor(d.User)
   .service(d.TodoService)
   .spec("A user adds an item", {
@@ -220,6 +218,8 @@ A view is a table, and `.key()` marks a key column: you look up rows by their ke
 view slice builds it from events, and the user reads their lists in it:
 
 ```ts
+m.chapter("Views", 2)
+
 m.view("TodoList", {
   userId: t.string().key(),
   listId: t.string().key(),
@@ -232,7 +232,6 @@ m.slice()
   .event(d.ListCreated, () => ({ itemCount: t.literal(0) }))
   .event(d.ItemAdded, (c) => ({ itemCount: m.generate(c.ItemAdded) }))
   .context({ userId: t.string() })
-  .chapter(d.Views)
   .actor(d.User)
   .service(d.TodoService, "ListTodoLists")
   .spec("Each item added counts", {
@@ -506,12 +505,10 @@ served by its method, read with its context. A later call that names another of 
 m.slice()
   .view(d.Inbox)
   .event(d.NoteCreated, () => ({ status: t.literal("inbox") }))
-  .chapter(d.Capture)
 // further down the file: adds NoteFiled to the Inbox slice in Capture
 m.slice()
   .view(d.Inbox)
   .event(d.NoteFiled, () => ({ status: t.literal("filed") }))
-  .chapter(d.Capture)
 ```
 
 A state view builds a view an automation polls, or a slice queries, like any other, and then
@@ -614,7 +611,6 @@ m.slice()
   .translation(d.TaskScheduled)
   .command(d.AddItem)
   .event(d.ItemAdded, (c) => ({ title: c.AddItem.text }))
-  .chapter(d.Integrations)
 ```
 
 An External System, a system we do not own, is a lane captioned EXTERNAL. Declare it like a
@@ -670,11 +666,12 @@ empty lane. Two modules that declare one name declare one lane.
 The model, `export default m.model("Name", { description })`, is its only export, and lists
 nothing. The CLI finds every declaration, and every slice, by running each module in the directory.
 
-A chapter is a heading on the timeline; declare it like a stream, with `m.chapter("Capture", 1)`. A
-slice joins it with `.chapter(d.Capture)`, complete or not, and joins at most one. The diagram draws
-a chapter no slice has joined yet as a title with no columns, and it is a warning. A slice in no chapter has
-no heading: chapters are optional, like their numbers. Two modules that declare one name declare
-one chapter.
+A chapter is a heading on the timeline; declare it like a stream, with `m.chapter("Capture", 1)`.
+Every slice, event, command and view written below it is in it, until the next chapter; one
+declared before any chapter is in none, with no heading: chapters are optional, like their numbers.
+To move a slice to another chapter, move it below that chapter. Declaring a chapter again, as
+another module would, continues it. The diagram draws a chapter with no slices yet as a title, and
+it is a warning.
 
 All elements appear on the timeline in declaration order until organized into slices and chapters.
 
@@ -682,8 +679,9 @@ A slice sits where you declare the first of its own elements: its view, its comm
 it records. Chapters appear in the order of their numbers: `m.chapter("Capture", 1)`, then
 `m.chapter("Filing", 2)`. A chapter with no number is 0, and chapters of one number keep the order
 you declare them. A chapter holds its slices in
-the order you write them. An element in no slice, and a slice in no chapter, stays where you
-declare it, after the chapter of the slice you declare before it. Lanes appear in the order of the first chapter
+the order you write them, then the elements in no slice you declare in it. An element in no slice,
+and a slice, declared before any chapter stays where you declare it, after the chapter of the slice
+you declare before it. Lanes appear in the order of the first chapter
 that uses them.
 
 ## Validation
@@ -734,7 +732,6 @@ source`, under the element's name.
 | A field with no value, in a model the compiler did not check | `em json` runs the model without `tsc`. |
 | Two slices claiming one service method; a slice without a service claims none | A union of literal types dedupes rather than counts. |
 | A chapter no slice joins, or a stream no event joins | Whether anything uses a value is not a type. |
-| A slice joining two chapters | A chain can call `.chapter()` again further down. |
 | A view built from an external event | `em json` runs the model without `tsc`. |
 | An event in both a stream and an External System | Separate statements can call `.stream()` and `.external()` on it. |
 | An event of ours in no stream, once the model declares one | Whether anything uses a value is not a type. |
