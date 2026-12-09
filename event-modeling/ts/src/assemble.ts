@@ -512,6 +512,7 @@ function check(
   const built = builtOf(located)
   for (const at of located) {
     const own: Fail = (message) => fail(message, at.slice)
+    checkExamples(at)
     checkFailed(at, own)
     checkCore(at, own)
     checkThrown(at, own)
@@ -920,6 +921,51 @@ function checkSeen(at: Located, fail: Fail): void {
     )
 }
 
+/**
+ * An example in the wrong clause. tsc rejects these too, but the CLI does not run tsc, and without
+ * this a view in given would be reported as an event no slice emits.
+ */
+function checkExamples({ slice, where }: Located): void {
+  const misplaced = (decl: DeclData, clause: string, why: string) =>
+    new Error(`${decl.name} (${where}): in ${clause}, but ${why}`)
+  for (const t of slice.tests) {
+    for (const g of t.given) {
+      if (g.decl.kind !== "event")
+        throw misplaced(
+          g.decl,
+          "given",
+          `is ${KIND_LABEL[g.decl.kind]}. given lists events that already happened.`,
+        )
+    }
+    if (t.when && t.when.decl.kind !== "command")
+      throw misplaced(
+        t.when.decl,
+        "when",
+        `is ${KIND_LABEL[t.when.decl.kind]}. when is this slice's command.`,
+      )
+    if (slice.view) {
+      for (const c of t.then) {
+        if ("decl" in c && c.decl !== slice.view)
+          throw misplaced(
+            c.decl,
+            "then",
+            `is not what this view shows. then lists rows of ${slice.view.name}.`,
+          )
+      }
+    }
+    if (slice.command) {
+      for (const c of t.then) {
+        if ("decl" in c && c.decl.kind !== "event")
+          throw misplaced(
+            c.decl,
+            "then",
+            `is ${KIND_LABEL[c.decl.kind]}. then lists the events that result; reject says why the command is refused.`,
+          )
+      }
+    }
+  }
+}
+
 /** Anything produced and never used, or used and never produced. */
 function checkConnected(located: Located[], built: Built, fail: Fail): void {
   // The slices that record an event, those that react to it, and those whose specifications
@@ -943,47 +989,7 @@ function checkConnected(located: Located[], built: Built, fail: Fail): void {
   /** `where, …  Name`. */
   const found = (name: string, at: Located[]) => `${at.map((a) => a.where).join(", ")}  ${name}`
   for (const at of located) {
-    const { slice, where } = at
-    // tsc rejects these too, but the CLI does not run tsc, and without this a
-    // view in given would be reported below as an event no slice emits.
-    const misplaced = (decl: DeclData, clause: string, why: string) =>
-      new Error(`${decl.name} (${where}): in ${clause}, but ${why}`)
-    for (const t of slice.tests) {
-      for (const g of t.given) {
-        if (g.decl.kind !== "event")
-          throw misplaced(
-            g.decl,
-            "given",
-            `is ${KIND_LABEL[g.decl.kind]}. given lists events that already happened.`,
-          )
-      }
-      if (t.when && t.when.decl.kind !== "command")
-        throw misplaced(
-          t.when.decl,
-          "when",
-          `is ${KIND_LABEL[t.when.decl.kind]}. when is this slice's command.`,
-        )
-      if (slice.view) {
-        for (const c of t.then) {
-          if ("decl" in c && c.decl !== slice.view)
-            throw misplaced(
-              c.decl,
-              "then",
-              `is not what this view shows. then lists rows of ${slice.view.name}.`,
-            )
-        }
-      }
-      if (slice.command) {
-        for (const c of t.then) {
-          if ("decl" in c && c.decl.kind !== "event")
-            throw misplaced(
-              c.decl,
-              "then",
-              `is ${KIND_LABEL[c.decl.kind]}. then lists the events that result; reject says why the command is refused.`,
-            )
-        }
-      }
-    }
+    const { slice } = at
     const unused = (d: DeclData, message: string) =>
       fail(
         warning({
