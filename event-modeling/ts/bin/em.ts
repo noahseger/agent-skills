@@ -18,16 +18,6 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { basename, dirname, extname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
-
-import {
-  assemble,
-  type Feed,
-  importModel,
-  load,
-  loadModules,
-  type Message,
-  modelFiles,
-} from "../src/assemble.ts"
 import { type Checker, COMPILER_OPTIONS, checker } from "../src/check.ts"
 import { exportHtml } from "../src/export.ts"
 import { generateProto } from "../src/proto.ts"
@@ -40,6 +30,15 @@ import {
   writeRegistry,
 } from "../src/registry.ts"
 import { type Snapshot, serve } from "../src/serve.ts"
+import {
+  assemble,
+  type Feed,
+  importModel,
+  load,
+  loadModules,
+  type Message,
+  modelFiles,
+} from "../src/slices/load/load.ts"
 import { kinds, type SpecModel, toFeed } from "../src/spec.ts"
 import { counted } from "../src/types.ts"
 import { validate } from "../src/validate.ts"

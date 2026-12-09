@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { assemble } from "../src/assemble.ts"
+import { assemble } from "../src/slices/load/load.ts"
 import type { SpecElement } from "../src/spec.ts"
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))

@@ -57,6 +57,10 @@ Two kinds:
 - **Product brief** (`ts/test/fixtures/todo_app_brief.md`) — a plain-text product description, the real input an agent works from
 - **The model** (`ts/examples/todo-app/`) — the model built from that brief. `ts/test/todo-app.json` is
   the spec JSON it emits, and it validates against `ts/schema/eventmodeling.schema.json`
+- **em's own model** (`ts/examples/em/`) — em as its slices, one per `ts/src/slices/` directory.
+  `ts/test/em-model.test.ts` runs em on each specification's calls and fails unless em prints exactly
+  the rejects and rows of the specifications with those calls, and unless every message `ts/src/slices`
+  can print has a specification, so a message changed in one place fails until the other matches
 
 ## Conventions
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { t } from "#em"
 
-import { assembleModules } from "../src/assemble.ts"
+import { assembleModules } from "../src/slices/load/load.ts"
 import type { SpecSlice } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
 import { read } from "../viewer/src/read.ts"

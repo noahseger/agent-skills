@@ -6,9 +6,8 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { t } from "#em"
-
-import { load, loadModules } from "../src/assemble.ts"
 import { generateProto } from "../src/proto.ts"
+import { load, loadModules } from "../src/slices/load/load.ts"
 import type { Assembled } from "../src/types.ts"
 import { d, m } from "./loose.ts"
 

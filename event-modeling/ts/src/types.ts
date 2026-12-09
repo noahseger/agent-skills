@@ -193,6 +193,11 @@ export interface Message {
   fields?: string[]
 }
 
+/** Data that is wrong or has no source. */
+export const error = (m: Omit<Message, "kind">): Message => ({ kind: "error", ...m })
+/** A model unfinished, with nothing wrong. */
+export const warning = (m: Omit<Message, "kind">): Message => ({ kind: "warning", ...m })
+
 /**
  * Where a mapping function got one target field from: a field before its step, by name; a constant;
  * or a generated value, with what it is made from: fields by name, or, in a state view, the event by
@@ -297,6 +302,53 @@ export interface SliceData {
 /** The events a slice records. A state view records none. */
 export function recorded(slice: SliceData): DeclData[] {
   return slice.view ? [] : slice.events.map((f) => f.decl)
+}
+
+/** A slice as the canvas places it. */
+export interface Located {
+  slice: SliceData
+  /** `Chapter › Slice`, or the slice alone when it is in no chapter. */
+  where: string
+  /** Where the slice is written, as `notes.ts:12`, from the model's directory. */
+  line?: string
+}
+
+/** What heads a slice's column: its name, or else what it is named after. */
+export function heading(slice: SliceData): string | undefined {
+  return (
+    slice.name ??
+    slice.command?.decl.name ??
+    slice.view?.name ??
+    slice.polls?.name ??
+    slice.trigger?.name
+  )
+}
+
+/**
+ * What a line about `name`, found in a slice, leads with: where, then `Name`, before `: problem.
+ * Fix.`; or, for the slice's own heading, where alone.
+ */
+export const lead = (name: string | undefined, { slice, where }: Located) =>
+  name === slice.name ? where : `${where}  ${name}`
+
+/** The command and events a slice maps. */
+export const flows = (slice: SliceData): Flow[] => [
+  ...(slice.command ? [slice.command] : []),
+  ...slice.events,
+]
+
+/**
+ * The fields a flow fills: those that copy by name from before its step, and those its mapping sets.
+ * What a mapping that threw sets is unknown, so it is taken to set them all, and only the throw is an error.
+ */
+export function filled(flow: Flow): string[] {
+  if (flow.threw !== undefined) return Object.keys(flow.decl.fields)
+  return [...Object.keys(flow.context), ...Object.keys(flow.mapping)]
+}
+
+/** The fields that may go without a value. */
+export function optional(decl: DeclData): string[] {
+  return Object.keys(decl.fields).filter((f) => decl.fields[f]?.safeParse(undefined).success)
 }
 
 /** The fields of `from` a flow takes: by name, by a mapping, or as what a generated value is made from. */
