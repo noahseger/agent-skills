@@ -10,6 +10,7 @@ import { words } from "../src/types.ts"
 import type { Board } from "../viewer/src/board.ts"
 import {
   actorOf,
+  around,
   type Box,
   bounds,
   CARD_W,
@@ -1277,4 +1278,20 @@ test("what is said about a declaration in no slice stands on its column and its 
   assert.equal(column?.mark, "error")
   assert.equal(out.boxes.find((b) => b.name === "Orphan")?.mark, "error")
   assert.deepEqual(out.model.messages, [])
+})
+
+test("an arrow that goes round goes up the left side and down the right, clear of its arrowhead and of the routes already there", () => {
+  const box = (y: number) => ({ x: 0, y, w: 10, h: 10 }) as Box
+  const [above, below] = [box(0), box(100)]
+  const up = around(below, above, [])
+  assert.deepEqual(
+    up.map(([x]) => x),
+    [0, -16, -16, 0],
+  )
+  const down = around(above, below, [])
+  assert.deepEqual(
+    down.map(([x]) => x),
+    [10, 26, 26, 10],
+  )
+  assert.equal(around(above, below, [], [down])[1]?.[0], 34, "its own line beside the first")
 })
