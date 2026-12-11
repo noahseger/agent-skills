@@ -2,7 +2,7 @@
 // error stops happening, so this file is the test: a check is only real while
 // its line refuses to compile. No formatter may touch this file: a directive
 // binds to the next line, and moving a call off that line disarms the check.
-import { type Commanded, d, m, type Start, t, type Triggered, type Viewed, type Viewing } from "#em"
+import { type Commanded, d, m, type Start, t, type Viewed, type Viewing } from "#em"
 
 // The declarations are in typecheck/model.ts, and typecheck/generated/d.d.ts types d.
 
@@ -263,30 +263,19 @@ m.slice().automation(d.PriceChanged).query(d.CartsWithProducts, "itemId")
 // @ts-expect-error the view has no column cart, in the mapping form too
 m.slice().automation(d.PriceChanged).query(d.CartsWithProducts, (c) => ({ cart: c.PriceChanged.productId }))
 
-// @ts-expect-error many rows in a state change: the filter leaves out the key column aggregateId
+// A query reads every row, or those its filter picks, in any slice.
 m.slice().command(d.ArchiveItem).query(d.CartsWithProducts, "productId")
-
-// @ts-expect-error in the mapping form too
 m.slice().command(d.ArchiveItem).query(d.CartsWithProducts, (c) => ({ productId: c.ArchiveItem.productId }))
-
-// @ts-expect-error many rows after an automation's command: its handler reads one
 m.slice().automation(d.PriceChanged).query(d.CartsWithProducts, "productId").command(d.ArchiveItem).query(d.CartsWithProducts, "productId")
-
-
-// @ts-expect-error a list view gives every row its key columns match: many rows
 m.slice().command(d.Restock).query(d.Shelves, "shelfId")
 
 // A view with no key column has one row, read with no filter, or any.
 m.slice().command(d.Restock).query(d.Stock).event(d.ListCreated, () => ({ listId: m.generate(), name: m.generate() }))
 m.slice().command(d.Restock).query(d.Stock, () => ({})).event(d.ListCreated, () => ({ listId: m.generate(), name: m.generate() }))
-// Many rows of a list, before an automation's command: one command per row.
 m.slice().automation(d.ListCreated).query(d.Shelves, () => ({})).command(d.Restock)
 
-// @ts-expect-error a view with key columns is read by them: the filter is stated
+// No filter reads every row, and so does a mapping that names no column.
 m.slice().automation(d.PriceChanged).query(d.CartsWithProducts)
-declare const priced: Triggered<readonly [readonly ["PriceChanged", typeof d.PriceChanged.__fields, never]]>
-const unfiltered: Parameters<typeof priced.query<typeof d.CartsWithProducts>>[0] = "CartsWithProducts: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row."
-// A mapping that names no column reads every row.
 m.slice().automation(d.PriceChanged).query(d.CartsWithProducts, () => ({}))
 
 // @ts-expect-error a price is not a uuid: the filter's value fits its column
@@ -602,5 +591,4 @@ m.slice().command(d.CreateList).event(d.ListCreated, () => ({ nope: m.generate()
 m.slice().automation(d.ListCreated).command(d.NameList, () => ({ nope: "x" })).event(d.ListCreated)
 // @ts-expect-error a state view's mapping sets only columns the view has
 m.slice().view(d.TodoList).event(d.ListCreated, () => ({ items: m.generate() }))
-// @ts-expect-error a translation's query reads one row: only an automation reads every row
 m.slice().translation(d.CartUpdated).command(d.AddDraft).query(d.TodoList)

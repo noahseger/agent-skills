@@ -637,36 +637,14 @@ type Recording<D> = D extends AnyEvent ? "timestamp" : never
 /** The mapping a step takes: `c` holds each declaration before it, and `O` is what it sets. */
 type Mapping<C extends Ctx, A, O> = (c: Scope<C>) => O & Out<FieldsOf<A>>
 
-/** A view's key columns: the fields marked `.key()`. */
-type KeysOf<F> = { [K in keyof F]: F[K] extends { readonly __key: true } ? K : never }[keyof F] &
-  string
-
-/**
- * One row when the view is no list and the filter names every key column, which a view with none
- * always does; otherwise many.
- */
-type Rows<R, L, Cols> = L extends true
-  ? "many"
-  : [Exclude<KeysOf<R>, Cols>] extends [never]
-    ? "one"
-    : "many"
-
-/** Why a filter of view `V` picks many rows. */
-type Unpicked<V, R, L, Cols> =
-  `${NameOf<V>}: query finds many rows (${L extends true ? "the view is a list" : `key column ${Exclude<KeysOf<R>, Cols> & string} isn't in the filter`}). Only an automation reads many, before its .command().`
-
-/** The filter's columns, or the instruction. `Fan` says whether many rows are allowed here. */
-type Filter<C extends Ctx, V, F, Fan extends boolean> =
-  V extends View<string, infer R, infer L>
+/** The filter's columns, or the instruction. */
+type Filter<C extends Ctx, V, F> =
+  V extends View<string, infer R>
     ? F extends string
       ? F extends keyof R
         ? Sources<C, F> extends readonly [infer N extends string]
           ? Fits<FieldIn<C, N, F>, R[F]> extends true
-            ? Rows<R, L, F> extends "one"
-              ? F
-              : Fan extends true
-                ? F
-                : Unpicked<V, R, L, F>
+            ? F
             : `${NameOf<V>}: ${F} doesn't fit the column. Map it.`
           : Sources<C, F> extends readonly []
             ? `${NameOf<V>}: ${F} has no source. Add ${F} to a step before .query(), or map it: (c) => ({ ${F}: c.… }).`
@@ -675,11 +653,7 @@ type Filter<C extends Ctx, V, F, Fan extends boolean> =
       : F extends (c: Marked<C>) => infer O
         ? [Exclude<keyof O, keyof R>] extends [never]
           ? [O] extends [{ [Col in keyof O]: Col extends keyof R ? Fit<R[Col]> : never }]
-            ? Rows<R, L, keyof O> extends "one"
-              ? F
-              : Fan extends true
-                ? F
-                : (c: Marked<C>) => Unpicked<V, R, L, keyof O>
+            ? F
             : (c: Marked<C>) => { [Col in keyof O]: Col extends keyof R ? Fit<R[Col]> : never }
           : (c: Marked<C>) => `${NameOf<V>}: has no column ${Exclude<keyof O, keyof R> & string}.`
         : never
@@ -724,22 +698,6 @@ interface Gate<Msg extends string> {
 type Translated<E> = E extends ExternalEvent
   ? E
   : `${NameOf<E>}: not an external event. Start its slice with .automation(d.${NameOf<E>}).`
-
-/**
- * What a `.query()` of view `N` with no filter is told, unless the view has one row. Only an
- * automation, before its command, may read every row, so only it is offered that.
- */
-type Unfiltered<N, Fan extends boolean> = Fan extends true
-  ? `${NameOf<N>}: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.`
-  : `${NameOf<N>}: query doesn't say which row. Pass its key columns, or a mapping to them; only an automation reads every row, before its .command().`
-
-/** `N` if it is a view of one row, with no key column, which needs no filter; or else the instruction. */
-type OneRow<N, Fan extends boolean> =
-  N extends View<string, infer R, false>
-    ? [KeysOf<R>] extends [never]
-      ? Single<N, AnyView>
-      : Unfiltered<N, Fan>
-    : Unfiltered<N, Fan>
 
 /** A slice past its first step. Until it is complete it is drawn as far as it goes, and warns of what it lacks. */
 export interface Slice {
@@ -789,22 +747,19 @@ export interface Start {
   /** Translation: an external event, which becomes a command. */
   translation<N extends object>(
     external: Translated<N> extends string ? Translated<N> : Single<N, AnyEvent>,
-  ): Triggered<Own<N>, false>
+  ): Triggered<Own<N>>
 }
 
 /** What starts an automation or a translation is known; the command is not yet. */
-export interface Triggered<C extends Ctx, Fan extends boolean = true>
+export interface Triggered<C extends Ctx>
   extends Issuing<"automation">,
     Gate<"A slice has no command. Add .command() and .event() before .spec()."> {
-  /** Reads the one row of a view with no key column. */
-  query<N extends object>(
-    view: OneRow<N, Fan>,
-  ): OneRow<N, Fan> extends string ? this : Triggered<Queried<C, N, never>, Fan>
-  /** Reads a view: the row joins the context. Many rows, one command each. */
+  /** Reads a view, every row or those its filter picks: its columns join the context. */
+  query<N extends object>(view: Single<N, AnyView>): Triggered<Queried<C, N, never>>
   query<N extends object, const F extends FilterArg<C>>(
     view: Single<N, AnyView>,
-    filter: Filter<C, N, F, Fan>,
-  ): Triggered<Queried<C, N, F>, Fan>
+    filter: Filter<C, N, F>,
+  ): Triggered<Queried<C, N, F>>
   /** The command it issues. The handler sees only the command, so the context is the command. */
   command<N extends object>(
     command: Filled<C, N, AnyCommand, ".command()">,
@@ -824,14 +779,11 @@ type Kept<C extends Ctx, N> = N extends ExternalEvent
 export interface Commanded<C extends Ctx, Cmd extends Fields, P extends "change" | "automation">
   extends Issuing<P>,
     Gate<"A slice has no event. Add .event() before .spec()."> {
-  /** Reads the one row of a view with no key column. */
-  query<N extends object>(
-    view: OneRow<N, false>,
-  ): OneRow<N, false> extends string ? this : Commanded<Queried<C, N, never>, Cmd, P>
-  /** What the handler reads: one row, so the filter names every key column. The row joins the context. */
+  /** What the handler reads, every row or those its filter picks: its columns join the context. */
+  query<N extends object>(view: Single<N, AnyView>): Commanded<Queried<C, N, never>, Cmd, P>
   query<N extends object, const F extends FilterArg<C>>(
     view: Single<N, AnyView>,
-    filter: Filter<C, N, F, false>,
+    filter: Filter<C, N, F>,
   ): Commanded<Queried<C, N, F>, Cmd, P>
   /** What it records. An external event is a call, and the event that brings its data back. */
   event<N extends object>(
