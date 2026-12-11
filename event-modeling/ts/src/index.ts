@@ -1,6 +1,7 @@
 // Everything a model is written with: `m` declares and writes slices, `d` names, `t` builds fields.
 // The `__` members exist only for the compiler; assembly reads `META`.
 import { createHash } from "node:crypto"
+import { relative } from "node:path"
 import { z } from "zod"
 
 import {
@@ -192,8 +193,18 @@ function noted(notes: Note[] | undefined, text: string, kind: NoteKind = "info")
 /** The first frame outside this file: the model's call. */
 function caller(): string {
   const frames = (new Error().stack ?? "").split("\n").slice(1)
-  const frame = frames.find((f) => !f.includes(import.meta.url) && !f.includes("node:")) ?? ""
+  // A frame with a place, so not one such as `Array.map (<anonymous>)`.
+  const frame =
+    frames.find(
+      (f) => !f.includes(import.meta.url) && !f.includes("node:") && /:\d+:\d+\)?$/.test(f),
+    ) ?? ""
   return /\(?(\S+:\d+:\d+)\)?$/.exec(frame.trim())?.[1] ?? ""
+}
+
+/** Where the model's code that called in here is, as `index.ts:25` from the working directory. */
+function writtenAt(): string {
+  const [, path = "", line = ""] = /^(?:file:\/\/)?(.*):(\d+):\d+$/.exec(caller()) ?? []
+  return `${relative(process.cwd(), decodeURI(path))}:${line}`
 }
 
 /** Lanes, systems and headings are one by name, however often declared; anything else is one declaration. */
@@ -416,9 +427,11 @@ function input(value: unknown): string | DeclData {
   const source = (value as { [SOURCE]?: DeclData } | undefined)?.[SOURCE]
   if (source) return source
   throw new Error(
-    value instanceof z.ZodType
-      ? "m.generate() takes fields of c, not a t. field: it goes in a mapping. Declare the field with t., and set it in the mapping with m.generate()."
-      : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`,
+    `${writtenAt()}  ${
+      value instanceof z.ZodType
+        ? "m.generate() takes fields of c, not a t. field: it goes in a mapping. Declare the field with t., and set it in the mapping with m.generate()."
+        : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`
+    }`,
   )
 }
 
