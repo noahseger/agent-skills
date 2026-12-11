@@ -645,8 +645,8 @@ export default m.model("Fix")
       errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, ui(m)]),
       [
         [
-          "index.ts:9  Table: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.",
-          "query doesn't say which rows",
+          "index.ts:9  Finish: id comes from Started and Table. Set it in the mapping.",
+          "id comes from Started and Table",
         ],
         [
           `index.ts:10  A state view's method has no name. Write .service(d.Api, "ListX").`,
@@ -698,7 +698,6 @@ export default m.model("x")
       [
         "  synced: used above its declaration in index.ts. Move it up.",
         "  index.ts:3  Argument of type 'string' is not assignable to parameter of type 'Stream'.",
-        "  index.ts:8  Pending: query finds many rows (the view is a list). Only an automation reads many, before its .command().",
         "",
       ].join("\n"),
     )
