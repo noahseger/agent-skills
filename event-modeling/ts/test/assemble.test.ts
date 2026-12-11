@@ -1648,12 +1648,12 @@ test("a declaration no slice records is drawn in the chapter declared above it, 
   )
 })
 
-test("m.generate() in a declaration says it goes in a mapping", () => {
+test("m.generate() in a declaration says where, and that it goes in a mapping", () => {
   // The compiler refuses it too; the run holds for a model run unchecked.
   // @ts-expect-error
   assert.throws(() => m.view("Brief", { date: m.generate(t.date().key()) }), {
     message:
-      "m.generate() takes fields of c, not a t. field: it goes in a mapping. Declare the field with t., and set it in the mapping with m.generate().",
+      /^test\/assemble\.test\.ts:\d+ {2}m\.generate\(\) takes fields of c, not a t\. field: it goes in a mapping\. Declare the field with t\., and set it in the mapping with m\.generate\(\)\.$/,
   })
 })
 
