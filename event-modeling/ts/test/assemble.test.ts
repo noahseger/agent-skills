@@ -1576,7 +1576,7 @@ test("a message names its slice by an id no other slice has, so of two slices wi
   )
 })
 
-test("a partial assembly lists the warnings and draws each declaration in no slice where it is declared", () => {
+test("a partial assembly lists the warnings and draws each declaration in no slice in its chapter, or where it is declared", () => {
   fixture()
   m.stream("Games")
   m.event("Started", { id: t.string() }).stream(d.Games)
@@ -1616,18 +1616,36 @@ test("a partial assembly lists the warnings and draws each declaration in no sli
   assert.deepEqual(
     json.chapters.map((c) => [c.name, c.slices.map((s) => [s.name, s.events, s.read_models])]),
     [
-      ["Ch", [["Create", ["Created(id, name)"], undefined]]],
+      // Declared below Ch, so in it.
       [
-        "",
+        "Ch",
         [
-          ["Table", undefined, ["Table(*id, name)"]],
+          ["Create", ["Created(id, name)"], undefined],
           ["Started", ["Started(id)"], undefined],
           ["Ended", ["Ended(id)"], undefined],
         ],
       ],
+      ["", [["Table", undefined, ["Table(*id, name)"]]]],
     ],
   )
   assert.equal(json.loose, undefined)
+})
+
+test("a declaration no slice records is drawn in the chapter declared above it, before the slice declared after it", () => {
+  m.chapter("Review")
+  m.event("Opened", {})
+  m.chapter("Comms")
+  m.event("Posted", { text: t.string() })
+  m.view("Brief", { text: t.string() })
+  m.slice().view(d.Brief).event(d.Posted)
+  const json = assembleModules([{ default: m.model("x") }], { partial: true })
+  assert.deepEqual(
+    json.chapters.map((c) => [c.name, c.slices.map((s) => s.name)]),
+    [
+      ["Review", ["Opened"]],
+      ["Comms", ["Posted", "Brief"]],
+    ],
+  )
 })
 
 test("an actor in no slice is still one of the model's actors", () => {

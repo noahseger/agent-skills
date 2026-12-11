@@ -679,7 +679,8 @@ A slice sits where you declare the first of its own elements: its view, its comm
 it records. Chapters appear in the order of their numbers: `m.chapter("Capture", 1)`, then
 `m.chapter("Filing", 2)`. A chapter with no number is 0, and chapters of one number keep the order
 you declare them. A chapter holds its slices in
-the order you write them, then the elements in no slice you declare in it. An element in no slice,
+the order you write them, and an element in no slice you declare in it before the first slice
+declared after it. An element in no slice,
 and a slice, declared before any chapter stays where you declare it, after the chapter of the slice
 you declare before it. Lanes appear in the order of the first chapter
 that uses them.
