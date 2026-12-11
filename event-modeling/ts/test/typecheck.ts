@@ -596,7 +596,7 @@ inbox.spec("x", { given: d.ListCreated({ listId: m.generate() }), when: { name: 
 // @ts-expect-error m.generate() goes in a mapping, not a declaration's field
 m.view("Generated", { date: m.generate(t.date().key()) })
 
-// @ts-expect-error a mapping sets only fields its event has, even to m.generate(), whose value fits any key
+// @ts-expect-error a mapping sets only fields its event has, even to m.generate()
 m.slice().command(d.CreateList).event(d.ListCreated, () => ({ nope: m.generate() }))
 // @ts-expect-error a command's mapping sets only fields the command has
 m.slice().automation(d.ListCreated).command(d.NameList, () => ({ nope: "x" })).event(d.ListCreated)
@@ -604,3 +604,7 @@ m.slice().automation(d.ListCreated).command(d.NameList, () => ({ nope: "x" })).e
 m.slice().view(d.TodoList).event(d.ListCreated, () => ({ items: m.generate() }))
 // @ts-expect-error a translation's query reads one row: only an automation reads every row
 m.slice().translation(d.CartUpdated).command(d.AddDraft).query(d.TodoList)
+// @ts-expect-error m.generate() is a field's value, not a whole example
+d.ListCreated(m.generate())
+// @ts-expect-error nor a specification's outcome
+create.spec("x", { when: d.CreateList({ listId: "l-1", name: "n" }), then: m.generate() })
