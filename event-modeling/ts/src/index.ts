@@ -261,6 +261,14 @@ type Unkeyed<F extends Fields> = {
     : F[K]
 }
 
+/** A field set to `m.generate()`, which is `never` outside a mapping. */
+type GeneratedIn<F> = { [K in keyof F]-?: F[K] extends Made ? K : never }[keyof F]
+
+/** The name, or, when a field is set to `m.generate()`, the instruction. */
+type Named<F> = [GeneratedIn<F>] extends [never]
+  ? string
+  : `${GeneratedIn<F> & string}: m.generate() goes in a mapping. Declare it with t., and set it with m.generate() in the slice's mapping.`
+
 /** `F`, or, for a field named `timestamp`, the instruction. */
 type Unstamped<F extends Fields> = {
   [K in keyof F]: K extends "timestamp"
@@ -272,7 +280,10 @@ type Unstamped<F extends Fields> = {
 const timestamp = z.iso.datetime().meta({ implicit: true })
 
 /** Something that happened, in the past tense, with its fields, and when it was recorded. */
-function event<F extends Fields>(name: string, fields: F & Unkeyed<F> & Unstamped<F>): EventNoted {
+function event<F extends Fields>(
+  name: Named<F>,
+  fields: F & Unkeyed<F> & Unstamped<F>,
+): EventNoted {
   const [builder, data] = decl(name, "event", { ...fields, timestamp } as Fields)
   return Object.assign(builder, {
     stream(stream: Stream) {
@@ -287,7 +298,7 @@ function event<F extends Fields>(name: string, fields: F & Unkeyed<F> & Unstampe
 }
 
 /** What an actor wants to happen, with its fields. */
-function command<F extends Fields>(name: string, fields: F & Unkeyed<F>): Noted {
+function command<F extends Fields>(name: Named<F>, fields: F & Unkeyed<F>): Noted {
   return decl(name, "command", fields)[0]
 }
 
@@ -296,7 +307,7 @@ function command<F extends Fields>(name: string, fields: F & Unkeyed<F>): Noted 
  * Given `t.array({ … })`, it is a list: each event adds a row, and a lookup gives every row it
  * matches.
  */
-function view<F extends Fields>(name: string, fields: F | List<F>): Noted {
+function view<F extends Fields>(name: Named<F>, fields: F | List<F>): Noted {
   const list = "_zod" in fields
   const row = list ? (inner(fields as never) as z.ZodObject | undefined)?.shape : fields
   const [builder, data] = decl(name, "view", (row ?? {}) as Fields)
@@ -405,7 +416,9 @@ function input(value: unknown): string | DeclData {
   const source = (value as { [SOURCE]?: DeclData } | undefined)?.[SOURCE]
   if (source) return source
   throw new Error(
-    `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`,
+    value instanceof z.ZodType
+      ? "m.generate() takes fields of c, not a t. field: it goes in a mapping. Declare the field with t., and set it in the mapping with m.generate()."
+      : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`,
   )
 }
 
@@ -416,8 +429,14 @@ function input(value: unknown): string | DeclData {
  * field's type that no other generated value has. It returns a marker, so the probe can tell it from
  * a field or a constant.
  */
-function generate<T = never>(...inputs: unknown[]): T {
-  return { [GENERATE]: inputs.map(input) } as T
+function generate<T = never>(...inputs: unknown[]): T & Made {
+  return { [GENERATE]: inputs.map(input) } as unknown as T & Made
+}
+
+/** What `m.generate()` returns, as the compiler knows it, so a declaration can refuse it. */
+declare const made: unique symbol
+interface Made {
+  readonly [made]: true
 }
 
 /**

@@ -592,3 +592,6 @@ m.event("NoteKept", { noteId: t.string() }).stream(d.Notes)
 // A specification may be a function, and m.generate() is a value of any field's type.
 create.spec("x", () => { const listId = m.generate(); return { when: d.CreateList({ listId, name: m.generate() }), then: d.ListCreated({ listId }) } })
 inbox.spec("x", { given: d.ListCreated({ listId: m.generate() }), when: { name: m.generate() }, then: [] })
+
+// @ts-expect-error m.generate() goes in a mapping, not a declaration's field
+m.view("Generated", { date: m.generate(t.date().key()) })
