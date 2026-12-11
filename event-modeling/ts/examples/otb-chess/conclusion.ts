@@ -129,7 +129,6 @@ m.slice()
   .command(d.ClaimFlagFall)
   .query(d.ClockState, "gameId")
   .event(d.TimeForfeited)
-  .chapter(d.Conclusion)
   .actor(d.Player)
   .service(d.ChessService)
   .spec("White claims Black's fallen flag", {
@@ -171,7 +170,6 @@ m.slice("OutcomeAdjudicator")
     ...c.AdjudicateOutcome,
     result: m.generate(c.AdjudicateOutcome.termination, c.GameState.sideToMove),
   }))
-  .chapter(d.Conclusion)
   .note("The move that ended the game says how. This turns that into a result.")
   .spec("Checkmate on the board ends the game", {
     given: [gameStarted, mated],
@@ -244,7 +242,6 @@ m.slice("IllegalMoveForfeiter")
     result: m.generate(c.ForfeitGame.offendingSide),
     termination: t.literal("illegal_move_forfeit"),
   }))
-  .chapter(d.Conclusion)
   .spec("The second illegal move forfeits the game", {
     given: [illegalMoveRuled, secondIllegalMoveRuled, secondOffence],
     when: d.ForfeitGame({
@@ -262,7 +259,6 @@ m.slice()
   .event(d.BoardOutcomeAdjudicated)
   .event(d.TimeForfeited)
   .event(d.IllegalMoveForfeited)
-  .chapter(d.Conclusion)
   .note("Five ways a game ends. Each one carries the result and how it came about.")
   .spec("Settled after a resignation", {
     given: gameResigned,
@@ -310,7 +306,6 @@ m.slice()
   .query(d.GameResult, "gameId")
   .query(d.GamePairing, "gameId")
   .event(d.ResultRecorded, (c) => c.RecordResult)
-  .chapter(d.Conclusion)
   .actor(d.Arbiter)
   .service(d.ChessService)
   .spec("The arbiter records the signed draw on the pairing sheet", {
@@ -331,7 +326,6 @@ m.slice()
   .view(d.GameRecord)
   .event(d.ResultRecorded)
   .context({ round: t.int() })
-  .chapter(d.Conclusion)
   .actor(d.Spectator)
   .service(d.ChessService, "GetCrosstable")
   .note("The finished games of a round.")

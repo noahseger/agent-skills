@@ -95,6 +95,8 @@ export interface DeclData extends Named {
   system?: object
   /** That system, once assembly finds it. */
   external?: ExternalData
+  /** The chapter declared last above it, which it is drawn in until a slice draws it. */
+  chapter?: ChapterData
 }
 
 export interface ActorData extends Named {
@@ -289,7 +291,8 @@ export interface SliceData {
   events: Flow[]
   tests: TestData[]
   /** The chapters it joined; assembly allows one. */
-  chapters: ChapterData[]
+  /** The chapter declared last above it. */
+  chapter?: ChapterData
   /** What its calls threw when assembly made it, such as naming what nothing declares. */
   failed?: Misstep[]
 }

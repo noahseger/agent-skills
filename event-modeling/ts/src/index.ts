@@ -205,6 +205,9 @@ function declare<D extends Exported>(name: string, data: D): D {
   const had = REGISTRY.get(name)
   if (had && had.data.kind === data.kind && SHARED.has(data.kind)) return had.data as D
   data.name = name
+  const chapter = opened()
+  if (chapter && (data.kind === "event" || data.kind === "command" || data.kind === "view"))
+    (data as DeclData).chapter = chapter
   if (had) had.also.push({ data, where })
   else REGISTRY.set(name, { data, where, also: [] })
   return data
@@ -334,16 +337,23 @@ function external(name: string): void {
 }
 
 let chapters = 0
+let open: ChapterData | undefined
+
+/** The chapter declared last, unless a new assembly has begun since. */
+function opened(): ChapterData | undefined {
+  return open && REGISTRY.get(open.name ?? "")?.data === open ? open : undefined
+}
 
 /**
- * A run of slices under one heading. Chapters are drawn in the order of their numbers, so
- * `m.chapter("Capture", 1)` comes first; one with no number yet comes after. A slice joins it with
- * `.chapter()`.
+ * A run of slices under one heading: everything below it joins it, until the next. Chapters are
+ * drawn in the order of their numbers, so `m.chapter("Capture", 1)` comes first; one with no number
+ * yet comes after. Declaring one again, in another module, continues it.
  */
 function chapter(name: string, number?: number): Noted {
   const made: ChapterData = { kind: "chapter", order: chapters++ }
   if (number !== undefined) made.number = number
-  return noting(declare(name, made))
+  open = declare(name, made)
+  return noting(open)
 }
 
 // ---------------------------------------------------------------------------
@@ -684,8 +694,6 @@ type OneRow<N> =
 
 /** A slice past its first step. Until it is complete it is drawn as far as it goes, and warns of what it lacks. */
 export interface Slice {
-  /** The chapter it is drawn in; without one, it is drawn after the chapters, with no heading. */
-  chapter(chapter: Chapter): this
   /** A note drawn as a sticky under the slice's name: `kind` is "question", "critical" or, by default, "info". */
   note(text: string, kind?: NoteKind): this
 }
@@ -733,9 +741,6 @@ export interface Start {
   translation<N extends object>(
     external: Translated<N> extends string ? Translated<N> : Single<N, AnyEvent>,
   ): Triggered<Own<N>, false>
-  chapter(
-    chapter: "A slice is empty. Start it with .command(), .view(), .automation() or .translation().",
-  ): never
 }
 
 /** What starts an automation or a translation is known; the command is not yet. */
@@ -1072,8 +1077,6 @@ function chain(data: SliceData, context: Context, scope: InScope) {
       return next({ tests: [...data.tests, test] })
     },
     note: (text: string, kind?: NoteKind) => next({ notes: noted(data.notes, text, kind) }),
-    chapter: (chapter: unknown) =>
-      next({ chapters: [...data.chapters, resolve(chapter, "m.chapter") as ChapterData] }),
   }
 }
 
@@ -1105,10 +1108,11 @@ function slice(name?: string): Start {
     reads: [],
     events: [],
     tests: [],
-    chapters: [],
     site: caller(),
   }
   if (name !== undefined) empty.name = name
+  const chapter = opened()
+  if (chapter) empty.chapter = chapter
   return written({ start: () => chain(empty, {}, []), calls: [] }) as Start
 }
 

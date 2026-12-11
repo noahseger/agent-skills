@@ -21,10 +21,7 @@ m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen("Lock"
 // @ts-expect-error "Notes" is a string, not a stream, so a typo cannot make a lane
 m.event("NoteKept", { noteId: t.string() }).stream("Notes")
 
-// @ts-expect-error "Ch" is a string, not a chapter, so a typo cannot make a heading
-m.slice().command(d.CreateList).event(d.ListCreated).chapter("Ch")
-
-// @ts-expect-error a model lists no chapters: a slice joins one where it is written
+// @ts-expect-error a model lists no chapters: a slice joins the one declared above it
 m.model("x", { chapters: { Ch: [m.slice().command(d.CreateList).event(d.ListCreated)] } })
 
 // A chapter's number places it in the story, and while storming it may have none yet
@@ -106,19 +103,12 @@ m.slice().command(d.CreateList).event(d.ListCreated).query(d.TodoList, "listId")
 // @ts-expect-error a state view reads nothing: its events build it
 m.slice().view(d.TodoList).query(d.TodoList, "listId")
 
-// An incomplete slice compiles and is drawn as far as it goes. From its first step it takes a chapter, an
-// actor, a screen, a service and a note, each keeping its stage; .spec() waits for its events.
+// An incomplete slice compiles and is drawn as far as it goes. From its first step it takes an actor, a
+// screen, a service and a note, each keeping its stage; .spec() waits for its events.
 
-// @ts-expect-error a slice not yet started joins no chapter
-m.slice().chapter(d.Ch)
-
-m.slice().command(d.CreateList).chapter(d.Ch)
-m.slice().automation(d.ListCreated).chapter(d.Ch)
-m.slice().automation(d.ListCreated).command(d.NameList).chapter(d.Ch)
-m.slice().view(d.TodoList).chapter(d.Ch)
-m.slice().command(d.CreateList).chapter(d.Ch).actor(d.User).screen(d.Lock).service(d.TodoService).note("x").event(d.ListCreated)
-m.slice().automation(d.ListCreated).chapter(d.Ch).actor(d.Syncer).command(d.NameList).event(d.ListCreated)
-m.slice().view(d.TodoList).chapter(d.Ch).actor(d.User).service(d.TodoService, "GetList").event(d.ListCreated)
+m.slice().command(d.CreateList).actor(d.User).screen(d.Lock).service(d.TodoService).note("x").event(d.ListCreated)
+m.slice().automation(d.ListCreated).actor(d.Syncer).command(d.NameList).event(d.ListCreated)
+m.slice().view(d.TodoList).actor(d.User).service(d.TodoService, "GetList").event(d.ListCreated)
 
 // @ts-expect-error a state change with no event has no specification yet
 m.slice().command(d.CreateList).spec("x", { when: d.CreateList({ listId: "l-1" }), then: [] })
@@ -152,15 +142,15 @@ m.slice().command(d.CreateList).event(d.ListCreated).context({ listId: t.string(
 // @ts-expect-error a state change is not started twice
 m.slice().command(d.CreateList).event(d.ListCreated).command(d.AddItem)
 
-// Complete, with no actor, service or chapter: none is required. A chapter joins after the events.
+// Complete, with no actor or service: neither is required.
 m.slice().command(d.CreateList).event(d.ListCreated)
-m.slice().command(d.CreateList).query(d.TodoList, "listId").event(d.ListCreated, (c) => ({ name: c.CreateList.name })).chapter(d.Ch).actor(d.User, d.Admin).service(d.TodoService)
-m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Lock).service(d.TodoService, "StartList").chapter(d.Ch)
-m.slice().view(d.TodoList).event(d.ListCreated).chapter(d.Ch)
-m.slice().view(d.TodoList).event(d.ListCreated).event(d.ItemAdded).context({ listId: t.string() }).chapter(d.Ch).actor(d.User)
+m.slice().command(d.CreateList).query(d.TodoList, "listId").event(d.ListCreated, (c) => ({ name: c.CreateList.name })).actor(d.User, d.Admin).service(d.TodoService)
+m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Lock).service(d.TodoService, "StartList")
+m.slice().view(d.TodoList).event(d.ListCreated)
+m.slice().view(d.TodoList).event(d.ListCreated).event(d.ItemAdded).context({ listId: t.string() }).actor(d.User)
 m.slice().view(d.TodoList).event(d.ListCreated).actor(d.User).screen(d.Lock).service(d.TodoService, "GetList")
-m.slice().automation(d.ListCreated).command(d.NameList).query(d.TodoList, "listId").event(d.ListCreated, (c) => ({ name: c.NameList.name })).chapter(d.Ch)
-m.slice().automation(d.TodoList).command(d.NameList).event(d.ListCreated).chapter(d.Ch)
+m.slice().automation(d.ListCreated).command(d.NameList).query(d.TodoList, "listId").event(d.ListCreated, (c) => ({ name: c.NameList.name }))
+m.slice().automation(d.TodoList).command(d.NameList).event(d.ListCreated)
 m.slice().automation(d.ListCreated).command(d.NameList).event(d.ListCreated).actor(d.Syncer)
 m.model("x", { description: "A model lists no chapters." })
 
@@ -248,11 +238,11 @@ m.slice().automation(d.TodoList).command(d.AddItem, (c) => ({ text: c.TodoList.n
 
 
 // Many rows, before an automation's command: one command per row. The row's columns join what is before.
-m.slice("ArchiveItemScheduler").automation(d.PriceChanged).query(d.CartsWithProducts, "productId").command(d.ArchiveItem).event(d.ItemArchived, () => ({ itemId: m.generate() })).chapter(d.Ch)
+m.slice("ArchiveItemScheduler").automation(d.PriceChanged).query(d.CartsWithProducts, "productId").command(d.ArchiveItem).event(d.ItemArchived, () => ({ itemId: m.generate() }))
 // The mapping form, when names differ; a mapping only where they do.
-m.slice().automation(d.ProductRepriced).query(d.CartsWithProducts, (c) => ({ productId: c.ProductRepriced.changedProductId })).command(d.ArchiveCartItem, (c) => ({ cartId: c.CartsWithProducts.aggregateId })).event(d.CartItemArchived, () => ({ itemId: m.generate() })).chapter(d.Ch)
+m.slice().automation(d.ProductRepriced).query(d.CartsWithProducts, (c) => ({ productId: c.ProductRepriced.changedProductId })).command(d.ArchiveCartItem, (c) => ({ cartId: c.CartsWithProducts.aggregateId })).event(d.CartItemArchived, () => ({ itemId: m.generate() }))
 // One row: every key column named. The row's itemId reaches the event.
-m.slice().command(d.ArchiveItem).query(d.CartsWithProducts, (c) => ({ aggregateId: c.ArchiveItem.aggregateId, productId: c.ArchiveItem.productId })).event(d.ItemArchived).chapter(d.Ch)
+m.slice().command(d.ArchiveItem).query(d.CartsWithProducts, (c) => ({ aggregateId: c.ArchiveItem.aggregateId, productId: c.ArchiveItem.productId })).event(d.ItemArchived)
 // A view queried again replaces its earlier row in c. After an automation's command, the handler's one row brings itemId.
 m.slice("ArchiveItemScheduler").automation(d.PriceChanged).query(d.CartsWithProducts, "productId").command(d.ArchiveItem).query(d.CartsWithProducts, (c) => ({ aggregateId: c.ArchiveItem.aggregateId, productId: c.ArchiveItem.productId })).event(d.ItemArchived)
 // In one step's context too: name flows from the later TodoList row alone.
@@ -405,7 +395,7 @@ m.slice().view(d.TodoList).event(d.CartUpdated)
 m.slice().view(d.TodoList).event(d.ListCreated).event(d.CartUpdated)
 
 // The external event a call gets back fills an event of ours by name: pageId comes from PageCreated.
-m.slice().command(d.SyncNote).event(d.PageCreated).event(d.NoteLinked).chapter(d.Ch)
+m.slice().command(d.SyncNote).event(d.PageCreated).event(d.NoteLinked)
 
 // --- everything is declared with m.command or m.event, so a spec can name it --
 
