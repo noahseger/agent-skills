@@ -45,7 +45,15 @@ import {
 export type { Field, Fields } from "./t.ts"
 export { t }
 
-type Infer<F extends Fields> = { [P in keyof F]: Value<F[P]> }
+/** A value in a specification: itself or `m.generate()`, at any depth. */
+type Given<T> =
+  | Generated
+  | (T extends readonly (infer E)[]
+      ? readonly Given<E>[]
+      : T extends object
+        ? { [K in keyof T]: Given<T[K]> }
+        : T)
+type Infer<F extends Fields> = { [P in keyof F]: Given<Value<F[P]>> }
 type OneOrMany<T> = T | readonly T[]
 
 /** The fields that must have a value: an optional one may go unfilled in a slice, if another fills it. */
@@ -73,7 +81,7 @@ type WhenSet<F extends AnyField> = {
  * field is refused.
  */
 type Out<T extends Fields, Set extends keyof T = never> = {
-  [K in keyof (Partial<T> & Pick<T, Set>)]: Fit<T[K]>
+  [K in keyof (Partial<T> & Pick<T, Set>)]: Fit<T[K]> | Generated
 }
 
 /**
@@ -272,8 +280,8 @@ type Unkeyed<F extends Fields> = {
     : F[K]
 }
 
-/** A field set to `m.generate()`, which is `never` outside a mapping. */
-type GeneratedIn<F> = { [K in keyof F]-?: F[K] extends Made ? K : never }[keyof F]
+/** A field set to `m.generate()`. */
+type GeneratedIn<F> = { [K in keyof F]-?: F[K] extends Generated ? K : never }[keyof F]
 
 /** The name, or, when a field is set to `m.generate()`, the instruction. */
 type Named<F> = [GeneratedIn<F>] extends [never]
@@ -412,7 +420,8 @@ function contextOf(decl: DeclData): Context {
   return Object.fromEntries(Object.keys(decl.fields).map((f) => [f, decl]))
 }
 
-interface Generated {
+/** What `m.generate()` returns: a mapping and a specification take it for any field, and nothing else does. */
+export interface Generated {
   readonly [GENERATE]: (string | DeclData)[]
 }
 
@@ -442,14 +451,8 @@ function input(value: unknown): string | DeclData {
  * field's type that no other generated value has. It returns a marker, so the probe can tell it from
  * a field or a constant.
  */
-function generate<T = never>(...inputs: unknown[]): T & Made {
-  return { [GENERATE]: inputs.map(input) } as unknown as T & Made
-}
-
-/** What `m.generate()` returns, as the compiler knows it, so a declaration can refuse it. */
-declare const made: unique symbol
-interface Made {
-  readonly [made]: true
+function generate(...inputs: unknown[]): Generated {
+  return { [GENERATE]: inputs.map(input) }
 }
 
 /**
@@ -617,18 +620,15 @@ type Filled<C extends Ctx, N, D, Step extends string, O = Record<never, never>> 
   : `${NameOf<N>}: has no field ${Extra<O, FieldsOf<N>>}. Remove it from the mapping, or add it where ${NameOf<N>} is declared.`
 
 /**
- * What a mapping sets that its target has no field for: `m.generate()`, whose value is `never`, or
- * a constant. A field of `c` there is no mistake: `(c) => c.PlayMove` passes a whole declaration,
+ * What a mapping sets that its target has no field for: `m.generate()` or a constant. A field of `c` there is no mistake: `(c) => c.PlayMove` passes a whole declaration,
  * and the target takes the fields it has.
  */
 type Extra<O, T> = ExtraKey<O, Exclude<keyof O, keyof T>> & string
 /** Each key on its own: a mapped type over `O` here would change how the mapping's `O` is inferred. */
 type ExtraKey<O, K> = K extends keyof O
-  ? [O[K]] extends [never]
-    ? K
-    : O[K] extends { readonly __format: string }
-      ? never
-      : K
+  ? O[K] extends { readonly __format: string }
+    ? never
+    : K
   : never
 
 /** What recording sets, so no step fills it: an event's timestamp. */
@@ -843,7 +843,7 @@ type ViewMapping<R extends Fields, N, O> = (
 
 /**
  * The view's event as `d.Name`, or, when its mapping sets what the view has no column for, the
- * instruction. The mapping's own type cannot refuse it: `m.generate()` is `never`, which fits any key.
+ * instruction.
  */
 type Mapped<R extends Fields, V extends string, N, O> = [Extra<O, R>] extends [never]
   ? Single<N, AnyEvent>
@@ -888,7 +888,7 @@ export interface Viewing<
 export type ViewSpec<Q extends Fields, R extends Fields> = {
   given?: OneOrMany<Example<"event">>
   then: OneOrMany<Example<"view", R> | string>
-} & ([keyof Q] extends [never] ? { when?: never } : { when: Row<Q> })
+} & ([keyof Q] extends [never] ? { when?: never } : { when: Given<Row<Q>> })
 
 /** A complete state view: the view and at least one event. Its specification waits for every column. */
 export interface Viewed<R extends Fields, Q extends Fields, V extends string, S extends string>
