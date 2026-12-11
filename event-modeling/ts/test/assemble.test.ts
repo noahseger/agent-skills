@@ -1653,7 +1653,7 @@ test("m.generate() in a declaration says where, and that it goes in a mapping", 
   // @ts-expect-error
   assert.throws(() => m.view("Brief", { date: m.generate(t.date().key()) }), {
     message:
-      /^test\/assemble\.test\.ts:\d+ {2}m\.generate\(\) takes fields of c, not a t\. field: it goes in a mapping\. Declare the field with t\., and set it in the mapping with m\.generate\(\)\.$/,
+      /^test\/assemble\.test\.ts:\d+ {2}m\.generate\(\) takes fields of c, not a t\. field: it goes in a mapping, or with nothing in a specification, .* const id = m\.generate\(\); return \{ … \} \}\.$/,
   })
 })
 

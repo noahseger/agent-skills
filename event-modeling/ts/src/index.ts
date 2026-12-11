@@ -429,7 +429,7 @@ function input(value: unknown): string | DeclData {
   throw new Error(
     `${writtenAt()}  ${
       value instanceof z.ZodType
-        ? "m.generate() takes fields of c, not a t. field: it goes in a mapping. Declare the field with t., and set it in the mapping with m.generate()."
+        ? "m.generate() takes fields of c, not a t. field: it goes in a mapping, or with nothing in a specification, where it is a value of its field's type. Write the specification as a function to name one: () => { const id = m.generate(); return { … } }."
         : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`
     }`,
   )
