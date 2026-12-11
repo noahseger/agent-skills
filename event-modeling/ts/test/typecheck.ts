@@ -592,3 +592,15 @@ m.event("NoteKept", { noteId: t.string() }).stream(d.Notes)
 // A specification may be a function, and m.generate() is a value of any field's type.
 create.spec("x", () => { const listId = m.generate(); return { when: d.CreateList({ listId, name: m.generate() }), then: d.ListCreated({ listId }) } })
 inbox.spec("x", { given: d.ListCreated({ listId: m.generate() }), when: { name: m.generate() }, then: [] })
+
+// @ts-expect-error m.generate() goes in a mapping, not a declaration's field
+m.view("Generated", { date: m.generate(t.date().key()) })
+
+// @ts-expect-error a mapping sets only fields its event has, even to m.generate(), whose value fits any key
+m.slice().command(d.CreateList).event(d.ListCreated, () => ({ nope: m.generate() }))
+// @ts-expect-error a command's mapping sets only fields the command has
+m.slice().automation(d.ListCreated).command(d.NameList, () => ({ nope: "x" })).event(d.ListCreated)
+// @ts-expect-error a state view's mapping sets only columns the view has
+m.slice().view(d.TodoList).event(d.ListCreated, () => ({ items: m.generate() }))
+// @ts-expect-error a translation's query reads one row: only an automation reads every row
+m.slice().translation(d.CartUpdated).command(d.AddDraft).query(d.TodoList)
