@@ -422,9 +422,8 @@ which happened. So an event of ours does not pass its fields to the next.
 ### Queries
 
 `.query(d.View, filter)` reads rows of a view. The filter is a column, which takes the value of the
-field of the same name before the step, or a mapping from those fields to columns. A mapping that
-names no column, `() => ({})`, reads every row. Only a view with no key column, which has one row,
-takes no filter.
+field of the same name before the step, or a mapping from those fields to columns. With no filter,
+`.query(d.View)` reads every row.
 
 ```ts
 .command(d.RecordChange).query(d.Pages, "pageId").event(d.ChangeRecorded)
@@ -443,10 +442,8 @@ A mapping that returns a whole declaration takes every field it carries; spread 
 .event(d.ChangeRecorded, (c) => ({ ...c.RecordChange, noteId: c.Pages.noteId }))
 ```
 
-A filter that names every key column of a view that is not a list picks one row, and so does any
-filter, or none, of a view with no key column: `.query(d.TotalRevenue)`. Any other filter, and any
-filter of a list, picks many rows, which only an automation reads, before its command: it issues the
-command once per row.
+A query says what a slice reads, not how many rows it finds. The slice's events and its
+specifications say what happens for one row or for many.
 
 The handler refuses a command whose row is missing, and an automation that finds no row issues
 nothing.
@@ -478,7 +475,7 @@ A view's key columns, the fields marked `.key()`, say how many rows it has:
 | A view | Declared as | An event | A lookup by every key column |
 |---|---|---|---|
 | keyed | `m.view("Lists", { listId: t.uuid().key(), name: t.string() })` | changes its row, or adds it | one row |
-| with no key column | `m.view("TotalRevenue", { total: t.number() })` | changes its one row | needs no filter: `.query(d.TotalRevenue)` |
+| with no key column | `m.view("TotalRevenue", { total: t.number() })` | changes its one row | its one row |
 | a list | `m.view("NoteActivity", t.array({ … }))` | adds a row | every matching row |
 
 The screen of a view with no key column shows its one row, and its state view's response is that
@@ -622,7 +619,7 @@ empty lane, and two modules that declare one name declare one External System.
 An external event builds no view: we never store it, so the view would be empty after a
 replay. Translate it into an event of ours with `.translation()`, as above, and project that.
 `.translation()` takes only an external event, and `.automation()` refuses one; fields flow and
-map as in an automation an event starts, but it reads one row at most. We publish an external event a slice of ours produces,
+map as in an automation an event starts. We publish an external event a slice of ours produces,
 so it needs no translation; any other no `.translation()` reads is a warning, even if a
 specification's `given` has it. Translation is for an event that arrives on its own.
 
@@ -701,7 +698,7 @@ The compiler catches:
 | a field that flows by name | It must fit its target as a mapped one does, and only one declaration before the step may carry it; a filter column and its namesake are one. The error names the field to set in the mapping, and where two carry it, both. |
 | a step's command or event | Its mapping must set every field no step before it carries, or mark it `m.generate()`, unless the field is optional. The error names the fields. |
 | an automation's command | The handler sees only the command: from `.command()` on, what starts the automation and the rows queried before it no longer flow. |
-| `.query()` | The filter names columns of the view, each from a field before the step that fits it. A filter that does not name every key column, and any filter of a list, picks many rows, which only an automation reads, before its command. A view with no key column has one row, and needs no filter; any other view does. |
+| `.query()` | The filter names columns of the view, each from a field before the step that fits it. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
 | `.key()` | Only a view's field takes it, so `.query()` can count the rows a filter picks. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
