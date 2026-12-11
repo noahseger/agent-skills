@@ -604,19 +604,32 @@ type Own<N> = readonly [readonly [NameOf<N>, FieldsOf<N>, never]]
  * set it, the instruction. The compiler first checks `d.Name` before it infers the mapping's result
  * `O`, while `O` is unknown, so that check passes.
  */
-type Filled<
-  C extends Ctx,
-  N,
-  D,
-  Step extends string,
-  O = Record<never, never>,
-> = N extends ExternalEvent
-  ? Single<N, D>
-  : unknown extends O
+type Filled<C extends Ctx, N, D, Step extends string, O = Record<never, never>> = [
+  Extra<O, FieldsOf<N>>,
+] extends [never]
+  ? N extends ExternalEvent
     ? Single<N, D>
-    : [Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>] extends [never]
+    : unknown extends O
       ? Single<N, D>
-      : Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>
+      : [Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>] extends [never]
+        ? Single<N, D>
+        : Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>
+  : `${NameOf<N>}: has no field ${Extra<O, FieldsOf<N>>}. Remove it from the mapping, or add it where ${NameOf<N>} is declared.`
+
+/**
+ * What a mapping sets that its target has no field for: `m.generate()`, whose value is `never`, or
+ * a constant. A field of `c` there is no mistake: `(c) => c.PlayMove` passes a whole declaration,
+ * and the target takes the fields it has.
+ */
+type Extra<O, T> = ExtraKey<O, Exclude<keyof O, keyof T>> & string
+/** Each key on its own: a mapped type over `O` here would change how the mapping's `O` is inferred. */
+type ExtraKey<O, K> = K extends keyof O
+  ? [O[K]] extends [never]
+    ? K
+    : O[K] extends { readonly __format: string }
+      ? never
+      : K
+  : never
 
 /** What recording sets, so no step fills it: an event's timestamp. */
 type Recording<D> = D extends AnyEvent ? "timestamp" : never
@@ -712,17 +725,21 @@ type Translated<E> = E extends ExternalEvent
   ? E
   : `${NameOf<E>}: not an external event. Start its slice with .automation(d.${NameOf<E>}).`
 
-/** What a `.query()` of view `N` with no filter is told, unless the view has one row. */
-type Unfiltered<N> =
-  `${NameOf<N>}: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.`
+/**
+ * What a `.query()` of view `N` with no filter is told, unless the view has one row. Only an
+ * automation, before its command, may read every row, so only it is offered that.
+ */
+type Unfiltered<N, Fan extends boolean> = Fan extends true
+  ? `${NameOf<N>}: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.`
+  : `${NameOf<N>}: query doesn't say which row. Pass its key columns, or a mapping to them; only an automation reads every row, before its .command().`
 
 /** `N` if it is a view of one row, with no key column, which needs no filter; or else the instruction. */
-type OneRow<N> =
+type OneRow<N, Fan extends boolean> =
   N extends View<string, infer R, false>
     ? [KeysOf<R>] extends [never]
       ? Single<N, AnyView>
-      : Unfiltered<N>
-    : Unfiltered<N>
+      : Unfiltered<N, Fan>
+    : Unfiltered<N, Fan>
 
 /** A slice past its first step. Until it is complete it is drawn as far as it goes, and warns of what it lacks. */
 export interface Slice {
@@ -781,8 +798,8 @@ export interface Triggered<C extends Ctx, Fan extends boolean = true>
     Gate<"A slice has no command. Add .command() and .event() before .spec()."> {
   /** Reads the one row of a view with no key column. */
   query<N extends object>(
-    view: OneRow<N>,
-  ): OneRow<N> extends string ? this : Triggered<Queried<C, N, never>, Fan>
+    view: OneRow<N, Fan>,
+  ): OneRow<N, Fan> extends string ? this : Triggered<Queried<C, N, never>, Fan>
   /** Reads a view: the row joins the context. Many rows, one command each. */
   query<N extends object, const F extends FilterArg<C>>(
     view: Single<N, AnyView>,
@@ -809,8 +826,8 @@ export interface Commanded<C extends Ctx, Cmd extends Fields, P extends "change"
     Gate<"A slice has no event. Add .event() before .spec()."> {
   /** Reads the one row of a view with no key column. */
   query<N extends object>(
-    view: OneRow<N>,
-  ): OneRow<N> extends string ? this : Commanded<Queried<C, N, never>, Cmd, P>
+    view: OneRow<N, false>,
+  ): OneRow<N, false> extends string ? this : Commanded<Queried<C, N, never>, Cmd, P>
   /** What the handler reads: one row, so the filter names every key column. The row joins the context. */
   query<N extends object, const F extends FilterArg<C>>(
     view: Single<N, AnyView>,
@@ -872,6 +889,14 @@ type ViewMapping<R extends Fields, N, O> = (
   c: { [P in NameOf<N>]: FieldsOf<N> },
 ) => O & Out<R, Misfit<FieldsOf<N>, R>> & { [K in Exclude<keyof O, keyof R>]: never }
 
+/**
+ * The view's event as `d.Name`, or, when its mapping sets what the view has no column for, the
+ * instruction. The mapping's own type cannot refuse it: `m.generate()` is `never`, which fits any key.
+ */
+type Mapped<R extends Fields, V extends string, N, O> = [Extra<O, R>] extends [never]
+  ? Single<N, AnyEvent>
+  : `${V}: has no column ${Extra<O, R>}. Remove it from the mapping, or add it to the view.`
+
 /** The columns event `N` fills: those it carries, its timestamp, and those its mapping sets. */
 type Fills<R extends Fields, N, O = Record<never, never>> = keyof R &
   (keyof FieldsOf<N> | keyof O | "timestamp") &
@@ -899,7 +924,7 @@ export interface Viewing<
   /** An event that builds it. Each projects on its own, so a mapping reads only its event. */
   event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, Fills<R, N>>
   event<N extends object, O>(
-    event: Single<N, AnyEvent>,
+    event: Mapped<R, V, N, O>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, Fills<R, N, O>>
 }
@@ -918,7 +943,7 @@ export interface Viewed<R extends Fields, Q extends Fields, V extends string, S 
   extends Showing {
   event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, S | Fills<R, N>>
   event<N extends object, O>(
-    event: Single<N, AnyEvent>,
+    event: Mapped<R, V, N, O>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, S | Fills<R, N, O>>
   /** The fields it is read with, each filtering by equality on its column; without them, none. */
