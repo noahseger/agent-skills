@@ -131,6 +131,10 @@ const UNFINISHED = ["A slice has no command", "A slice has no event"]
 const UNFIT = /^Type '.*' is not assignable to type '(?:[^']* & )?(?:Fit<|\{ readonly __value)/
 const UNSET = /Property '(\w+)' is missing in type '.*' but required in type 'Pick</
 const LAST_OVERLOAD = "The last overload gave the following error."
+/** A property of an object, such as a specification's `when`, whose value does not fit. */
+const PART = /^Types of property '(\w+)' are incompatible\.$/
+/** The example a part of a specification takes. */
+const EXAMPLE = /type 'Example<"(command|event|view)"/
 
 /**
  * `file:line  instruction`. The package's own type errors become the instruction they carry, one
@@ -166,6 +170,30 @@ function describe(d: Diagnostic, text: string, file: string): Message[] {
         `${unset} doesn't fit`,
       ),
     ]
+  // A part of a specification that does not fit: the deepest property the chain names, where written.
+  const part = lines.findLastIndex((l) => PART.test(l))
+  const name = lines[part]?.match(PART)?.[1]
+  if (name) {
+    // The span may be only the arrow of a specification written as a function, so look past it.
+    const written = text.slice(d.pos).search(new RegExp(`\\b${name}\\s*:`))
+    const line = text.slice(0, d.pos + Math.max(written, 0)).split("\n").length
+    const kind = lines[part + 1]?.match(EXAMPLE)?.[1]
+    // The slice's command is the last one written before its specification.
+    const command = [...text.slice(0, d.pos).matchAll(/\.command\(d\.(\w+)/g)].at(-1)?.[1]
+    const wants =
+      kind === "command"
+        ? `the slice's command, as d.${command ?? "Command"}({ … })`
+        : kind
+          ? `an example of ${kind === "event" ? "an event" : "a view"}, as d.Name({ … })`
+          : undefined
+    return [
+      instruction(
+        `${file}:${line}  ${name}: doesn't fit.${wants ? ` It takes ${wants}.` : ` ${lines[part + 1] ?? ""}`}`,
+        "",
+        `${name} doesn't fit`,
+      ),
+    ]
+  }
   // A failed overload call heads a chain; the last overload's reason is the line after it.
   const last = lines.indexOf(LAST_OVERLOAD)
   return [
