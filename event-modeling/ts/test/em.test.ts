@@ -565,6 +565,43 @@ export default m.model("Notes")
   }
 })
 
+test("view names the part of a specification that doesn't fit, where it is written, and what it takes", async () => {
+  const dir = mkdtempSync(here("../tmp-spec-part-"))
+  writeFileSync(
+    join(dir, "index.ts"),
+    `import { d, m, t } from "#em"
+
+m.external("Cal")
+m.event("Scheduled", { date: t.date() }).external(d.Cal)
+m.command("Publish", { date: t.date() })
+m.event("Published", { date: t.date() })
+m.slice()
+  .translation(d.Scheduled)
+  .command(d.Publish)
+  .event(d.Published)
+  .spec("publishes", () => ({
+    given: d.Scheduled({ date: "2026-12-11" }),
+    when: [],
+    then: d.Published({ date: "2026-12-11" }),
+  }))
+export default m.model("x")
+`,
+  )
+  const server = await view(dir)
+  try {
+    const { errors = [] } = (await (await fetch(`${server.url}/model.json`)).json()) as {
+      errors?: { message: string }[]
+    }
+    assert.deepEqual(
+      errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => m.message),
+      ["index.ts:13  when: doesn't fit. It takes the slice's command, as d.Publish({ … })."],
+    )
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("view words what the types refuse as the fix: a query with no filter or two sources, a state view's service with no method, an external event an automation starts with, and what is not a declaration", async () => {
   const dir = mkdtempSync(here("../tmp-fix-"))
   writeFileSync(
