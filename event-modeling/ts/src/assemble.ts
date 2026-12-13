@@ -580,12 +580,10 @@ function checkFailed(at: Located, fail: Fail): void {
 function checkThrown(at: Located, fail: Fail): void {
   for (const { decl, threw } of [...flows(at.slice), ...at.slice.reads]) {
     if (threw === undefined) continue
-    // `m.generate()` says where it was written, which the slice already says.
-    const said = threw.replace(/^\S+:\d+ {2}(?=m\.generate\(\))/, "")
-    const generated = said.startsWith("m.generate()")
+    const generated = threw.startsWith("m.generate()")
     fail(
       error({
-        message: `${lead(decl.name, at)}: ${generated ? "generated from something that isn't a field" : "mapping failed"}. ${generated ? "" : "It threw: "}${said}`,
+        message: `${lead(decl.name, at)}: ${generated ? "generated from something that isn't a field" : "mapping failed"}. ${generated ? "" : "It threw: "}${threw}`,
         element: decl.name ?? "",
         slice: at.slice.id ?? "",
       }),

@@ -1,7 +1,6 @@
 // Everything a model is written with: `m` declares and writes slices, `d` names, `t` builds fields.
 // The `__` members exist only for the compiler; assembly reads `META`.
 import { createHash } from "node:crypto"
-import { relative } from "node:path"
 import { z } from "zod"
 
 import {
@@ -123,10 +122,7 @@ export type Command<N extends string = string, F extends Fields = Fields> = Decl
   F
 >
 
-/**
- * A view, with its key columns in its fields and whether it is a list, so `.query()` can count the
- * rows it reads.
- */
+/** A view, with its key columns in its fields and whether it is a list. */
 export interface View<
   N extends string = string,
   F extends Fields = Fields,
@@ -201,18 +197,8 @@ function noted(notes: Note[] | undefined, text: string, kind: NoteKind = "info")
 /** The first frame outside this file: the model's call. */
 function caller(): string {
   const frames = (new Error().stack ?? "").split("\n").slice(1)
-  // A frame with a place, so not one such as `Array.map (<anonymous>)`.
-  const frame =
-    frames.find(
-      (f) => !f.includes(import.meta.url) && !f.includes("node:") && /:\d+:\d+\)?$/.test(f),
-    ) ?? ""
+  const frame = frames.find((f) => !f.includes(import.meta.url) && !f.includes("node:")) ?? ""
   return /\(?(\S+:\d+:\d+)\)?$/.exec(frame.trim())?.[1] ?? ""
-}
-
-/** Where the model's code that called in here is, as `index.ts:25` from the working directory. */
-function writtenAt(): string {
-  const [, path = "", line = ""] = /^(?:file:\/\/)?(.*):(\d+):\d+$/.exec(caller()) ?? []
-  return `${relative(process.cwd(), decodeURI(path))}:${line}`
 }
 
 /** Lanes, systems and headings are one by name, however often declared; anything else is one declaration. */
@@ -280,14 +266,6 @@ type Unkeyed<F extends Fields> = {
     : F[K]
 }
 
-/** A field set to `m.generate()`. */
-type GeneratedIn<F> = { [K in keyof F]-?: F[K] extends Generated ? K : never }[keyof F]
-
-/** The name, or, when a field is set to `m.generate()`, the instruction. */
-type Named<F> = [GeneratedIn<F>] extends [never]
-  ? string
-  : `${GeneratedIn<F> & string}: m.generate() goes in a mapping. Declare it with t., and set it with m.generate() in the slice's mapping.`
-
 /** `F`, or, for a field named `timestamp`, the instruction. */
 type Unstamped<F extends Fields> = {
   [K in keyof F]: K extends "timestamp"
@@ -299,10 +277,7 @@ type Unstamped<F extends Fields> = {
 const timestamp = z.iso.datetime().meta({ implicit: true })
 
 /** Something that happened, in the past tense, with its fields, and when it was recorded. */
-function event<F extends Fields>(
-  name: Named<F>,
-  fields: F & Unkeyed<F> & Unstamped<F>,
-): EventNoted {
+function event<F extends Fields>(name: string, fields: F & Unkeyed<F> & Unstamped<F>): EventNoted {
   const [builder, data] = decl(name, "event", { ...fields, timestamp } as Fields)
   return Object.assign(builder, {
     stream(stream: Stream) {
@@ -317,7 +292,7 @@ function event<F extends Fields>(
 }
 
 /** What an actor wants to happen, with its fields. */
-function command<F extends Fields>(name: Named<F>, fields: F & Unkeyed<F>): Noted {
+function command<F extends Fields>(name: string, fields: F & Unkeyed<F>): Noted {
   return decl(name, "command", fields)[0]
 }
 
@@ -326,7 +301,7 @@ function command<F extends Fields>(name: Named<F>, fields: F & Unkeyed<F>): Note
  * Given `t.array({ … })`, it is a list: each event adds a row, and a lookup gives every row it
  * matches.
  */
-function view<F extends Fields>(name: Named<F>, fields: F | List<F>): Noted {
+function view<F extends Fields>(name: string, fields: F | List<F>): Noted {
   const list = "_zod" in fields
   const row = list ? (inner(fields as never) as z.ZodObject | undefined)?.shape : fields
   const [builder, data] = decl(name, "view", (row ?? {}) as Fields)
@@ -436,11 +411,9 @@ function input(value: unknown): string | DeclData {
   const source = (value as { [SOURCE]?: DeclData } | undefined)?.[SOURCE]
   if (source) return source
   throw new Error(
-    `${writtenAt()}  ${
-      value instanceof z.ZodType
-        ? "m.generate() takes fields of c, not a t. field: it goes in a mapping, or with nothing in a specification, where it is a value of its field's type. Write the specification as a function to name one: () => { const id = m.generate(); return { … } }."
-        : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`
-    }`,
+    value instanceof z.ZodType
+      ? "m.generate() takes fields of c, not a t. field. In a specification it takes nothing: () => { const id = m.generate(); return { … } }."
+      : `m.generate() takes fields of c, such as m.generate(c.AddNote.title), not ${String(value)}.`,
   )
 }
 
@@ -607,35 +580,28 @@ type Own<N> = readonly [readonly [NameOf<N>, FieldsOf<N>, never]]
  * set it, the instruction. The compiler first checks `d.Name` before it infers the mapping's result
  * `O`, while `O` is unknown, so that check passes.
  */
-type Filled<C extends Ctx, N, D, Step extends string, O = Record<never, never>> = [
-  Extra<O, FieldsOf<N>>,
-] extends [never]
-  ? N extends ExternalEvent
+type Filled<
+  C extends Ctx,
+  N,
+  D,
+  Step extends string,
+  O = Record<never, never>,
+> = N extends ExternalEvent
+  ? Single<N, D>
+  : unknown extends O
     ? Single<N, D>
-    : unknown extends O
+    : [Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>] extends [never]
       ? Single<N, D>
-      : [Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>] extends [never]
-        ? Single<N, D>
-        : Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>
-  : `${NameOf<N>}: has no field ${Extra<O, FieldsOf<N>>}. Remove it from the mapping, or add it where ${NameOf<N>} is declared.`
-
-/**
- * What a mapping sets that its target has no field for: `m.generate()` or a constant. A field of `c` there is no mistake: `(c) => c.PlayMove` passes a whole declaration,
- * and the target takes the fields it has.
- */
-type Extra<O, T> = ExtraKey<O, Exclude<keyof O, keyof T>> & string
-/** Each key on its own: a mapped type over `O` here would change how the mapping's `O` is inferred. */
-type ExtraKey<O, K> = K extends keyof O
-  ? O[K] extends { readonly __format: string }
-    ? never
-    : K
-  : never
+      : Problems<C, NameOf<N>, FieldsOf<N>, Step, keyof O | Recording<D>>
 
 /** What recording sets, so no step fills it: an event's timestamp. */
 type Recording<D> = D extends AnyEvent ? "timestamp" : never
 
 /** The mapping a step takes: `c` holds each declaration before it, and `O` is what it sets. */
-type Mapping<C extends Ctx, A, O> = (c: Scope<C>) => O & Out<FieldsOf<A>>
+type Mapping<C extends Ctx, A, O> = (c: Scope<C>) => O &
+  Out<FieldsOf<A>> & {
+    [K in Exclude<keyof O, keyof FieldsOf<A>>]: O[K] extends Generated ? never : unknown
+  }
 
 /** The filter's columns, or the instruction. */
 type Filter<C extends Ctx, V, F> =
@@ -841,14 +807,6 @@ type ViewMapping<R extends Fields, N, O> = (
   c: { [P in NameOf<N>]: FieldsOf<N> },
 ) => O & Out<R, Misfit<FieldsOf<N>, R>> & { [K in Exclude<keyof O, keyof R>]: never }
 
-/**
- * The view's event as `d.Name`, or, when its mapping sets what the view has no column for, the
- * instruction.
- */
-type Mapped<R extends Fields, V extends string, N, O> = [Extra<O, R>] extends [never]
-  ? Single<N, AnyEvent>
-  : `${V}: has no column ${Extra<O, R>}. Remove it from the mapping, or add it to the view.`
-
 /** The columns event `N` fills: those it carries, its timestamp, and those its mapping sets. */
 type Fills<R extends Fields, N, O = Record<never, never>> = keyof R &
   (keyof FieldsOf<N> | keyof O | "timestamp") &
@@ -876,7 +834,7 @@ export interface Viewing<
   /** An event that builds it. Each projects on its own, so a mapping reads only its event. */
   event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, Fills<R, N>>
   event<N extends object, O>(
-    event: Mapped<R, V, N, O>,
+    event: Single<N, AnyEvent>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, Fills<R, N, O>>
 }
@@ -888,14 +846,16 @@ export interface Viewing<
 export type ViewSpec<Q extends Fields, R extends Fields> = {
   given?: OneOrMany<Example<"event">>
   then: OneOrMany<Example<"view", R> | string>
-} & ([keyof Q] extends [never] ? { when?: never } : { when: Given<Row<Q>> })
+} & ([keyof Q] extends [never]
+  ? { when?: never }
+  : { when: { [K in keyof Row<Q>]: Given<Row<Q>[K]> } })
 
 /** A complete state view: the view and at least one event. Its specification waits for every column. */
 export interface Viewed<R extends Fields, Q extends Fields, V extends string, S extends string>
   extends Showing {
   event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, S | Fills<R, N>>
   event<N extends object, O>(
-    event: Mapped<R, V, N, O>,
+    event: Single<N, AnyEvent>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, S | Fills<R, N, O>>
   /** The fields it is read with, each filtering by equality on its column; without them, none. */

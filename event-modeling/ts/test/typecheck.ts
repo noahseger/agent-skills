@@ -587,12 +587,7 @@ m.view("Generated", { date: m.generate(t.date().key()) })
 
 // @ts-expect-error a mapping sets only fields its event has, even to m.generate()
 m.slice().command(d.CreateList).event(d.ListCreated, () => ({ nope: m.generate() }))
-// @ts-expect-error a command's mapping sets only fields the command has
-m.slice().automation(d.ListCreated).command(d.NameList, () => ({ nope: "x" })).event(d.ListCreated)
 // @ts-expect-error a state view's mapping sets only columns the view has
 m.slice().view(d.TodoList).event(d.ListCreated, () => ({ items: m.generate() }))
-m.slice().translation(d.CartUpdated).command(d.AddDraft).query(d.TodoList)
 // @ts-expect-error m.generate() is a field's value, not a whole example
 d.ListCreated(m.generate())
-// @ts-expect-error nor a specification's outcome
-create.spec("x", { when: d.CreateList({ listId: "l-1", name: "n" }), then: m.generate() })

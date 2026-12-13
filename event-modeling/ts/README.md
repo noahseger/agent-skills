@@ -442,9 +442,6 @@ A mapping that returns a whole declaration takes every field it carries; spread 
 .event(d.ChangeRecorded, (c) => ({ ...c.RecordChange, noteId: c.Pages.noteId }))
 ```
 
-A query says what a slice reads, not how many rows it finds. The slice's events and its
-specifications say what happens for one row or for many.
-
 The handler refuses a command whose row is missing, and an automation that finds no row issues
 nothing.
 
@@ -701,7 +698,7 @@ The compiler catches:
 | `.query()` | The filter names columns of the view, each from a field before the step that fits it. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
-| `.key()` | Only a view's field takes it, so `.query()` can count the rows a filter picks. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
+| `.key()` | Only a view's field takes it. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
 | `.service()` on a state view | It names the method. |
 | a state view's `.spec()` | It waits for every column of the view: one that no event carries and no mapping sets is an error, `TodoList: itemCount has no source. Add .event() with an event that carries itemCount, or set it in a mapping.` |
 | `.spec()` | `when` is the slice's command, or a state view's context values; an automation's or a translation's may leave it out only with `then: []`. `then` is its events, or the rows of the view a state view shows, and strings that describe an outcome; `reject` replaces `then`, and a state view has none. The values have their fields' types; a oneOf holds exactly one case. |
