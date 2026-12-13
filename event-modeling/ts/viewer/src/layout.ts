@@ -639,8 +639,12 @@ export function apart(links: readonly Link[], byId: ReadonlyMap<string, Rect>) {
   }
 }
 
-/** Round the right side of the cards standing between `a` and `b`, one above the other. */
-export function around(a: Box, b: Box, cards: readonly Rect[]): Pt[] {
+/**
+ * Round the cards standing between `a` and `b`, one above the other: up their left side, as what
+ * comes before enters from the left, and down their right. It stands `2 * FAN` off, which clears
+ * the arrowhead's base, and further off where another route already runs.
+ */
+export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly Pt[][] = []): Pt[] {
   const [top, bottom] = a.y < b.y ? [a, b] : [b, a]
   const between = cards.filter(
     (c) =>
@@ -649,13 +653,20 @@ export function around(a: Box, b: Box, cards: readonly Rect[]): Pt[] {
       c.x < Math.max(a.x + a.w, b.x + b.w) &&
       c.x + c.w > Math.min(a.x, b.x),
   )
-  const side = Math.max(...[a, b, ...between].map((c) => c.x + c.w)) + FAN
-  return [
-    [a.x + a.w, a.y + a.h / 2],
-    [side, a.y + a.h / 2],
-    [side, b.y + b.h / 2],
-    [b.x + b.w, b.y + b.h / 2],
-  ]
+  const up = b.y < a.y
+  const edge = (c: Rect) => (up ? c.x : c.x + c.w)
+  const furthest = (up ? Math.min : Math.max)(...[a, b, ...between].map(edge))
+  for (let gap = 2 * FAN; ; gap += FAN) {
+    const side = furthest + (up ? -gap : gap)
+    const route: Pt[] = [
+      [edge(a), a.y + a.h / 2],
+      [side, a.y + a.h / 2],
+      [side, b.y + b.h / 2],
+      [edge(b), b.y + b.h / 2],
+    ]
+    // Its ends may share a stretch with another arrow of the same card; its long run may not.
+    if (!blocked(route.slice(1, 3), [], [], lines)) return route
+  }
 }
 
 /** An SVG path along the points, with rounded corners. */
@@ -1256,9 +1267,12 @@ export function layout(model: Board, measure: Measure): Layout {
     ]
   }
   const routes = straight()
+  const drawn = [...routes.values()].filter((route) => route !== undefined)
   for (const e of edges) {
     const [a, b] = ends(e)
-    e.points = routes.get(e) ?? (channelled.includes(e) ? channel(e, a, b) : around(a, b, cards()))
+    e.points =
+      routes.get(e) ?? (channelled.includes(e) ? channel(e, a, b) : around(a, b, cards(), drawn))
+    drawn.push(e.points)
   }
 
   const specs: Spec[] = columns.flatMap((col) => {
