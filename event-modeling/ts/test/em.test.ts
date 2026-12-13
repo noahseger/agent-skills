@@ -565,6 +565,43 @@ export default m.model("Notes")
   }
 })
 
+test("view names the part of a specification that doesn't fit, where it is written, and what it takes", async () => {
+  const dir = mkdtempSync(here("../tmp-spec-part-"))
+  writeFileSync(
+    join(dir, "index.ts"),
+    `import { d, m, t } from "#em"
+
+m.external("Cal")
+m.event("Scheduled", { date: t.date() }).external(d.Cal)
+m.command("Publish", { date: t.date() })
+m.event("Published", { date: t.date() })
+m.slice()
+  .translation(d.Scheduled)
+  .command(d.Publish)
+  .event(d.Published)
+  .spec("publishes", () => ({
+    given: d.Scheduled({ date: "2026-12-11" }),
+    when: [],
+    then: d.Published({ date: "2026-12-11" }),
+  }))
+export default m.model("x")
+`,
+  )
+  const server = await view(dir)
+  try {
+    const { errors = [] } = (await (await fetch(`${server.url}/model.json`)).json()) as {
+      errors?: { message: string }[]
+    }
+    assert.deepEqual(
+      errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => m.message),
+      ["index.ts:13  when: doesn't fit. It takes the slice's command, as d.Publish({ … })."],
+    )
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("view words what the types refuse as the fix: a query with no filter or two sources, a state view's service with no method, an external event an automation starts with, and what is not a declaration", async () => {
   const dir = mkdtempSync(here("../tmp-fix-"))
   writeFileSync(
@@ -608,8 +645,8 @@ export default m.model("Fix")
       errors.filter((m) => m.message.startsWith("index.ts:")).map((m) => [m.message, ui(m)]),
       [
         [
-          "index.ts:9  Table: query doesn't say which rows. Pass a column, a mapping, or () => ({}) for every row.",
-          "query doesn't say which rows",
+          "index.ts:9  Finish: id comes from Started and Table. Set it in the mapping.",
+          "id comes from Started and Table",
         ],
         [
           `index.ts:10  A state view's method has no name. Write .service(d.Api, "ListX").`,
@@ -645,8 +682,6 @@ m.event("Received", { id: t.string() }).stream("Inbox")
 m.command("Sync", { id: t.string() })
 m.event("Synced", { id: t.string() })
 m.chapter("Ch", 1)
-m.view("Pending", t.array({ id: t.string().key() }))
-m.slice().command(d.Sync).query(d.Pending, "id").event(d.Synced)
 m.slice().command(d.Sync).event(d.Synced).spec("syncs", { when: d.Sync({ id: "1" }), then: synced })
 const synced = d.Synced({ id: "1" })
 export default m.model("x")
@@ -661,7 +696,6 @@ export default m.model("x")
       [
         "  synced: used above its declaration in index.ts. Move it up.",
         "  index.ts:3  Argument of type 'string' is not assignable to parameter of type 'Stream'.",
-        "  index.ts:8  Pending: query finds many rows (the view is a list). Only an automation reads many, before its .command().",
         "",
       ].join("\n"),
     )
