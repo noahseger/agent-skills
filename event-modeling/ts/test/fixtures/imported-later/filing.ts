@@ -10,7 +10,6 @@ export const filed = d.NoteFiled({ noteId: "note-1" })
 m.slice()
   .command(d.FileNote)
   .event(d.NoteFiled)
-  .chapter(d.Filing)
   .spec("A note is filed", {
     when: d.FileNote({ noteId: "note-1" }),
     then: filed,

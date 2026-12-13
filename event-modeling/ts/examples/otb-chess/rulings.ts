@@ -59,7 +59,6 @@ m.slice()
   }))
   .event(d.IllegalMoveRuled, (c) => c.RuleIllegalMove)
   .event(d.SecondIllegalMoveRuled, (c) => c.RuleIllegalMove)
-  .chapter(d.ArbiterRulings)
   .actor(d.Arbiter)
   .service(d.ChessService)
   .note(
@@ -97,7 +96,6 @@ m.slice()
 m.slice()
   .view(d.IllegalMoveTally)
   .event(d.IllegalMoveRuled, (c) => ({ illegalMoveCount: m.generate(c.IllegalMoveRuled) }))
-  .chapter(d.ArbiterRulings)
   .spec("One ruling puts the offender on one illegal move", {
     given: illegalMoveRuled,
     then: d.IllegalMoveTally({

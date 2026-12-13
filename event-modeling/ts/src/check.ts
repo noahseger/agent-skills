@@ -126,7 +126,7 @@ const INSTRUCTION = /^(?:(\w+): )?([^.]+)\.(?: |$)/
 /** A field's problem, which assembly finds too. */
 const FIELD = /^(\w+) (?:has no source|doesn't fit|comes from)/
 /** What an unfinished slice is told; every other instruction says something is wrong. */
-const UNFINISHED = ["A slice is empty", "A slice has no command", "A slice has no event"]
+const UNFINISHED = ["A slice has no command", "A slice has no event"]
 /** A mapping's result that is not a field its target takes; the target may be `O[K] & Fit<…>`. */
 const UNFIT = /^Type '.*' is not assignable to type '(?:[^']* & )?(?:Fit<|\{ readonly __value)/
 const UNSET = /Property '(\w+)' is missing in type '.*' but required in type 'Pick</

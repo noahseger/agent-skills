@@ -48,6 +48,13 @@ m.view("Unpaid", {
 })
 m.event("Loose", { id: t.uuid() }).stream(d.Orders)
 
+// Written above every chapter, so in none.
+m.slice()
+  .translation(d.CardCharged)
+  .command(d.RecordPayment, (c: C) => ({ paid: c.CardCharged.amount }))
+  .query(d.Unpaid, "orderId")
+  .event(d.PaymentRecorded)
+
 m.chapter("Sales", 1).note("Where money comes in.")
 const order = { orderId: "o-1", item: "Tea" }
 const slices = [
@@ -56,7 +63,6 @@ const slices = [
     .command(d.PlaceOrder)
     .event(d.OrderPlaced, (c: C) => ({ product: c.PlaceOrder.item, placedAt: m.generate() }))
     .event(d.OrderRefused)
-    .chapter(d.Sales)
     .actor(d.Clerk, d.Boss)
     .screen(d.Till)
     .service(d.Shop, "Order")
@@ -81,27 +87,10 @@ const slices = [
       status: t.literal("refused"),
     }))
     .context({ orderId: t.string() })
-    .chapter(d.Sales)
     .actor(d.Clerk)
     .service(d.Shop, "ListUnpaid"),
-  m
-    .slice("Charger")
-    .automation(d.Unpaid)
-    .command(d.ChargeCard)
-    .event(d.CardCharged)
-    .chapter(d.Sales),
-  m
-    .slice()
-    .translation(d.CardCharged)
-    .command(d.RecordPayment, (c: C) => ({ paid: c.CardCharged.amount }))
-    .query(d.Unpaid, "orderId")
-    .event(d.PaymentRecorded),
-  m
-    .slice("Refunder")
-    .automation(d.PaymentRecorded)
-    .command(d.Refund)
-    .event(d.OrderRefused)
-    .chapter(d.Sales),
+  m.slice("Charger").automation(d.Unpaid).command(d.ChargeCard).event(d.CardCharged),
+  m.slice("Refunder").automation(d.PaymentRecorded).command(d.Refund).event(d.OrderRefused),
 ]
 const feed = assembleModules([{ default: m.model("Shop", { description: "A small shop." }) }], {
   partial: true,
@@ -123,7 +112,7 @@ test("the model validates against the vendored schema, and a broken one says whe
 })
 
 test("each slice has its spec type, in story order, its chapter as its context", () => {
-  assert.equal(slices.length, 5)
+  assert.equal(slices.length, 4)
   assert.deepEqual(
     json.slices.map((s) => [s.index, s.title, s.sliceType, s.context]),
     [

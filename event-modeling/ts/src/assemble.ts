@@ -127,7 +127,7 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
   const drafts = runBy(firstSystem(declared), oneSlicePerView(written, fail))
   const unchaptered: SliceData[] = []
   for (const s of drafts) {
-    const name = chapterOf(s, conflict)
+    const name = s.chapter?.name
     const chapter = chapters.find((c) => c.name === name)
     if (chapter) chapter.slices.push(s)
     else unchaptered.push(s)
@@ -136,7 +136,7 @@ function assembled(modules: readonly object[], options: Options, dir: string): A
   for (const { name } of chapters.filter((c) => c.slices.length === 0))
     fail(
       warning({
-        message: `${name}: no slices. Add .chapter(d.${name}) to one.`,
+        message: `${name}: no slices. Write one below m.chapter("${name}").`,
         element: "",
       }),
     )
@@ -402,23 +402,6 @@ function nameDeclarations(
   return { model, streams, chapters, externals, declared, clashed }
 }
 
-/** The name of the chapter a slice joined, if it joined one; of several, the first. */
-function chapterOf(slice: SliceData, conflict: Fail): string | undefined {
-  const all = [...new Set(slice.chapters.map((c) => c.name))]
-  const names = all.filter((n) => n !== undefined)
-  const where = heading(slice) ?? "A slice"
-  if (names.length > 1)
-    conflict(
-      error({
-        message: `${where}: joins ${names.join(" and ")}. Keep one .chapter().`,
-        element: "",
-        slice: slice.id ?? "",
-      }),
-      slice,
-    )
-  return names[0]
-}
-
 /**
  * Declarations no slice draws, in the order declared. An event is drawn by the slice that records
  * it, or translates it from outside; anything else by a slice that names it.
@@ -434,10 +417,11 @@ function looseOf(slices: SliceData[], declared: Declaration[]): Declaration[] {
 }
 
 /**
- * Every column, in story order. Chapters, in order, hold their slices in the order written. What is
- * in no chapter sits where it is declared, after the chapter of the slice declared before it: a
- * declaration in no slice, or a slice, by the first of its own elements, its view, its command or an
- * event it records, not what starts it or what it reads, which other slices place.
+ * Every column, in story order. Chapters, in order, hold their slices in the order written, and each
+ * declaration no slice draws that is declared below them before the first slice declared after it.
+ * What is in no chapter sits where it is declared, after the chapter of the slice declared before
+ * it: a declaration in no slice, or a slice, by the first of its own elements, its view, its command
+ * or an event it records, not what starts it or what it reads, which other slices place.
  */
 function storyOf(
   chapters: Assembled["chapters"],
@@ -459,12 +443,18 @@ function storyOf(
         : [],
     ),
   ].sort((a, b) => a.at - b.at)
+  const rankOf = (c: ChapterData | undefined) => chapters.findIndex((x) => x.name === c?.name)
   let follows = -1
-  const placed = columns.map(({ column, rank, written }, i) => {
-    if (rank !== undefined) follows = rank
-    return rank === undefined
-      ? { column, chapter: follows, after: 1, order: i }
-      : { column, chapter: rank, after: 0, order: written }
+  const placed = columns.map(({ column, rank, written, at: declaredAt }, i) => {
+    if (rank !== undefined) {
+      follows = rank
+      return { column, chapter: rank, after: 0, order: written }
+    }
+    const own = "chapter" in column ? rankOf(column.chapter) : -1
+    if (own < 0) return { column, chapter: follows, after: 1, order: i }
+    // In its own chapter, before the first slice declared after it.
+    const before = columns.filter((c) => c.rank === own && c.at < declaredAt).length
+    return { column, chapter: own, after: 0, order: before - 0.5 }
   })
   placed.sort((a, b) => a.chapter - b.chapter || a.after - b.after || a.order - b.order)
   return placed.map((p) => p.column)

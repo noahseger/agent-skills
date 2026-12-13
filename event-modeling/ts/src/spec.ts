@@ -247,6 +247,7 @@ export function toFeed({
     return undefined
   }
   const chapterOf = new Map(chapters.flatMap((c) => c.slices.map((s) => [s, c.name] as const)))
+  const chapterOfDecl = (d: DeclData) => chapters.find((c) => c.name === d.chapter?.name)?.name
   // A lane comes where the story first uses it; one no slice uses comes after, as declared.
   const used = story.flatMap((c) => ("kind" in c ? [] : c.events.map((f) => streamOf(f.decl))))
   const first = (lane: string) => (used.includes(lane) ? used.indexOf(lane) : used.length)
@@ -261,7 +262,7 @@ export function toFeed({
     model: {
       slices: story.map((c, index) =>
         "kind" in c
-          ? alone(c, index, idOf(c), streamOf)
+          ? alone(c, index, idOf(c), chapterOfDecl(c), streamOf)
           : sliceOf(c, index, chapterOf.get(c), streamOf),
       ),
     },
@@ -277,6 +278,7 @@ function alone(
   decl: DeclData,
   index: number,
   id: string,
+  context: string | undefined,
   streamOf: (d: DeclData) => string | undefined,
 ): SpecSlice {
   const name = decl.name ?? ""
@@ -285,6 +287,7 @@ function alone(
     id,
     index,
     title: name,
+    ...(context !== undefined && { context }),
     sliceType: decl.kind === "view" ? "STATE_VIEW" : "STATE_CHANGE",
     commands: decl.kind === "command" ? [el] : [],
     events: decl.kind === "event" ? [el] : [],
