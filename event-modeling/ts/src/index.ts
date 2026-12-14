@@ -697,22 +697,35 @@ interface Showing extends Slice {
 }
 
 /** A slice is written in story order, each step typed by those before it. Each call takes `d.Name`. */
+/** The names of the declarations of kind `D`, which a step takes in place of `d.Name`. */
+type Names<D> = { [K in keyof Registry]: Registry[K] extends D ? K : never }[keyof Registry] &
+  string
+/** The declaration a step names: by its name, or itself. */
+type Of<S> = S extends keyof Registry ? Registry[S] : S extends object ? S : never
+/** What the step takes: the name or `d.Name` as written, or the instruction. */
+type Arg<X, R> = R extends string ? NoInfer<R> : X
+
 export interface Start {
   /** State change: the command an actor issues. */
-  command<N extends object>(
-    command: Single<N, AnyCommand>,
+  command<X extends object | Names<AnyCommand>, N extends object = Of<X>>(
+    command: Arg<X, Single<N, AnyCommand>>,
   ): Commanded<Own<N>, FieldsOf<N>, "change">
   /** State view: the view its events build. */
-  view<N extends object>(view: Single<N, AnyView>): Viewing<FieldsOf<N>, ContextOf<N>, NameOf<N>>
+  view<X extends object | Names<AnyView>, N extends object = Of<X>>(
+    view: Arg<X, Single<N, AnyView>>,
+  ): Viewing<FieldsOf<N>, ContextOf<N>, NameOf<N>>
   /** Automation: an event of ours as it happens, or each row of a view it polls. */
-  automation<N extends object>(
-    trigger: N extends ExternalEvent
-      ? `${NameOf<N>}: comes from outside. Start its slice with .translation(d.${NameOf<N>}).`
-      : Single<N, AnyEvent | AnyView>,
+  automation<X extends object | Names<AnyEvent | AnyView>, N extends object = Of<X>>(
+    trigger: Arg<
+      X,
+      N extends ExternalEvent
+        ? `${NameOf<N>}: comes from outside. Start its slice with .translation(d.${NameOf<N>}).`
+        : Single<N, AnyEvent | AnyView>
+    >,
   ): Triggered<Own<N>>
   /** Translation: an external event, which becomes a command. */
-  translation<N extends object>(
-    external: Translated<N> extends string ? Translated<N> : Single<N, AnyEvent>,
+  translation<X extends object | Names<AnyEvent>, N extends object = Of<X>>(
+    external: Arg<X, Translated<N> extends string ? Translated<N> : Single<N, AnyEvent>>,
   ): Triggered<Own<N>>
 }
 
@@ -721,17 +734,20 @@ export interface Triggered<C extends Ctx>
   extends Issuing<"automation">,
     Gate<"A slice has no command. Add .command() and .event() before .spec()."> {
   /** Reads a view, every row or those its filter picks: its columns join the context. */
-  query<N extends object>(view: Single<N, AnyView>): Triggered<Queried<C, N, never>>
-  query<N extends object, const F extends FilterArg<C>>(
-    view: Single<N, AnyView>,
-    filter: Filter<C, N, F>,
-  ): Triggered<Queried<C, N, F>>
+  query<X extends object | Names<AnyView>, N extends object = Of<X>>(
+    view: Arg<X, Single<N, AnyView>>,
+  ): Triggered<Queried<C, N, never>>
+  query<
+    X extends object | Names<AnyView>,
+    N extends object = Of<X>,
+    const F extends FilterArg<C> = FilterArg<C>,
+  >(view: Arg<X, Single<N, AnyView>>, filter: Filter<C, N, F>): Triggered<Queried<C, N, F>>
   /** The command it issues. The handler sees only the command, so the context is the command. */
-  command<N extends object>(
-    command: Filled<C, N, AnyCommand, ".command()">,
+  command<X extends object | Names<AnyCommand>, N extends object = Of<X>>(
+    command: Arg<X, Filled<C, N, AnyCommand, ".command()">>,
   ): Commanded<Own<N>, FieldsOf<N>, "automation">
-  command<N extends object, O>(
-    command: Filled<C, N, AnyCommand, ".command()", O>,
+  command<X extends object | Names<AnyCommand>, N extends object = Of<X>, O = unknown>(
+    command: Arg<X, Filled<C, N, AnyCommand, ".command()", O>>,
     map: Mapping<C, N, O>,
   ): Commanded<Own<N>, FieldsOf<N>, "automation">
 }
@@ -746,17 +762,20 @@ export interface Commanded<C extends Ctx, Cmd extends Fields, P extends "change"
   extends Issuing<P>,
     Gate<"A slice has no event. Add .event() before .spec()."> {
   /** What the handler reads, every row or those its filter picks: its columns join the context. */
-  query<N extends object>(view: Single<N, AnyView>): Commanded<Queried<C, N, never>, Cmd, P>
-  query<N extends object, const F extends FilterArg<C>>(
-    view: Single<N, AnyView>,
-    filter: Filter<C, N, F>,
-  ): Commanded<Queried<C, N, F>, Cmd, P>
+  query<X extends object | Names<AnyView>, N extends object = Of<X>>(
+    view: Arg<X, Single<N, AnyView>>,
+  ): Commanded<Queried<C, N, never>, Cmd, P>
+  query<
+    X extends object | Names<AnyView>,
+    N extends object = Of<X>,
+    const F extends FilterArg<C> = FilterArg<C>,
+  >(view: Arg<X, Single<N, AnyView>>, filter: Filter<C, N, F>): Commanded<Queried<C, N, F>, Cmd, P>
   /** What it records. An external event is a call, and the event that brings its data back. */
-  event<N extends object>(
-    event: Filled<C, N, AnyEvent, ".event()">,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>>(
+    event: Arg<X, Filled<C, N, AnyEvent, ".event()">>,
   ): Handled<Kept<C, N>, Cmd, FieldsOf<N>, P>
-  event<N extends object, O>(
-    event: Filled<C, N, AnyEvent, ".event()", O>,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>, O = unknown>(
+    event: Arg<X, Filled<C, N, AnyEvent, ".event()", O>>,
     map: Mapping<C, N, O>,
   ): Handled<Kept<C, N>, Cmd, FieldsOf<N>, P>
 }
@@ -785,11 +804,11 @@ export interface Handled<
   P extends "change" | "automation",
 > extends Issuing<P> {
   /** Another event it can record: outcomes are alternatives, and each specification says which. */
-  event<N extends object>(
-    event: Filled<C, N, AnyEvent, ".event()">,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>>(
+    event: Arg<X, Filled<C, N, AnyEvent, ".event()">>,
   ): Handled<Kept<C, N>, Cmd, Em | FieldsOf<N>, P>
-  event<N extends object, O>(
-    event: Filled<C, N, AnyEvent, ".event()", O>,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>, O = unknown>(
+    event: Arg<X, Filled<C, N, AnyEvent, ".event()", O>>,
     map: Mapping<C, N, O>,
   ): Handled<Kept<C, N>, Cmd, Em | FieldsOf<N>, P>
   spec(name: string, spec: Spec<Cmd, Em, P> | (() => Spec<Cmd, Em, P>)): this
@@ -832,9 +851,11 @@ export interface Viewing<
 > extends Showing,
     Gate<"A slice has no event. Add .event() before .spec()."> {
   /** An event that builds it. Each projects on its own, so a mapping reads only its event. */
-  event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, Fills<R, N>>
-  event<N extends object, O>(
-    event: Single<N, AnyEvent>,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>>(
+    event: Arg<X, Projected<R, N>>,
+  ): Viewed<R, Q, V, Fills<R, N>>
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>, O = unknown>(
+    event: Arg<X, Single<N, AnyEvent>>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, Fills<R, N, O>>
 }
@@ -853,9 +874,11 @@ export type ViewSpec<Q extends Fields, R extends Fields> = {
 /** A complete state view: the view and at least one event. Its specification waits for every column. */
 export interface Viewed<R extends Fields, Q extends Fields, V extends string, S extends string>
   extends Showing {
-  event<N extends object>(event: Projected<R, N>): Viewed<R, Q, V, S | Fills<R, N>>
-  event<N extends object, O>(
-    event: Single<N, AnyEvent>,
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>>(
+    event: Arg<X, Projected<R, N>>,
+  ): Viewed<R, Q, V, S | Fills<R, N>>
+  event<X extends object | Names<AnyEvent>, N extends object = Of<X>, O = unknown>(
+    event: Arg<X, Single<N, AnyEvent>>,
     map: ViewMapping<R, N, O>,
   ): Viewed<R, Q, V, S | Fills<R, N, O>>
   /** The fields it is read with, each filtering by equality on its column; without them, none. */

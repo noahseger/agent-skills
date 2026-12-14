@@ -56,7 +56,7 @@ export class Misstep extends Error {
 
 /** What `d.Name` names, or why it names nothing. `as` is the m. function that would declare it. */
 export function resolve(ref: unknown, as?: string): Exported {
-  const name = typeof ref === "function" ? ref.name : undefined
+  const name = typeof ref === "function" ? ref.name : typeof ref === "string" ? ref : undefined
   const found = name === undefined ? undefined : REGISTRY.get(name)
   if (found) return found.data
   if (name === undefined) throw new Misstep("", `${String(ref)} is not a declaration. Pass d.Name.`)
