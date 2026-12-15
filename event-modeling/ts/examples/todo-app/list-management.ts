@@ -8,15 +8,15 @@ m.actor("User")
 // The API every list operation goes through.
 m.service("TodoService", "todo.v1")
 
-// One list, open: its items are added, completed and deleted here.
-m.screen("ListScreen")
+// One list, open: its items are shown, added, completed and deleted here.
+m.screen("ListScreen", [d.ListItems])
 
 // Two lanes in the diagram: what happens to items, and what happens to the lists that hold them.
 m.stream("Items")
 m.stream("Lists")
 
-// A user creates a named list.
-m.command("CreateList", { userId: t.string(), listId: t.string(), name: t.string() })
+// A user creates a named list. The handler makes its id.
+m.command("CreateList", { userId: t.string(), name: t.string() })
 m.event("ListCreated", { listId: t.string(), userId: t.string(), name: t.string() })
   .note("Names are unique per user.")
   .stream(d.Lists)
@@ -60,16 +60,16 @@ m.chapter("ListManagement", 1)
 
 m.slice()
   .command(d.CreateList)
-  .event(d.ListCreated)
+  .event(d.ListCreated, () => ({ listId: m.generate() }))
   .actor(d.User)
   .service(d.TodoService)
   .spec("User creates a new list", {
-    when: d.CreateList({ userId: "u-1", listId: "list-1", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     then: groceries,
   })
   .spec("Duplicate list name rejected", {
     given: groceries,
-    when: d.CreateList({ userId: "u-1", listId: "list-2", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     reject: "list name already exists",
   })
 
@@ -98,7 +98,7 @@ m.slice()
   .command(d.CompleteItem)
   .event(d.ItemCompleted)
   .actor(d.User)
-  .screen(d.ListScreen)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
   .service(d.TodoService)
   .spec("User completes an item", {
     given: milk,
@@ -110,7 +110,7 @@ m.slice()
   .command(d.DeleteItem)
   .event(d.ItemDeleted)
   .actor(d.User)
-  .screen(d.ListScreen)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
   .service(d.TodoService)
   .spec("User deletes an item from a list", {
     given: milk,

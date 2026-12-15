@@ -3,6 +3,7 @@
 // slices in order. Pure, so it is tested without a browser.
 import type {
   Comment,
+  Dependency,
   Feed,
   JsonSchema,
   SpecActor,
@@ -281,6 +282,9 @@ export function read(written: Feed): Board {
     if (el.type !== "SCREEN" && names(el).length > 0) fields[el.title] = fieldsOf(row(el))
   }
 
+  // A screen names the views it shows; each is an element in the slice that builds or reads it.
+  const viewOf = new Map(slices.flatMap((s) => (s.readmodels ?? []).map((r) => [r.title, r])))
+  const queries: Record<string, string[]> = {}
   const boardSlice = (s: SpecSlice): BoardSlice => {
     const { command, trigger, polled, heard, recorded, projection, shows, reads } = parts(s)
     for (const el of [
@@ -322,6 +326,10 @@ export function read(written: Feed): Board {
       const method = head?.apiEndpoint ?? head?.title ?? ""
       out.ui = head?.service ? `${head.service}/${method}` : method
       if (screen && screen.title !== method) out.screen = screen.title
+      const views = list<Dependency>(screen?.dependencies).flatMap((d) =>
+        d.type === "INBOUND" && d.elementType === "READMODEL" ? (viewOf.get(d.title) ?? []) : [],
+      )
+      if (views.length > 0) out.views = views.map(element)
     }
     if (outside) out.external_event = element(outside)
     if (outside && runner) out.runner = person(runner)
@@ -343,6 +351,7 @@ export function read(written: Feed): Board {
     if (shows.length > 0 && screen) {
       const inputs = fieldsOf(row(screen))
       if (inputs.length) out.context = inputs
+      if (shows[0] && inputs.length) queries[shows[0].title] = inputs.map((f) => f.name)
     }
     if (polled) out.polls = polled.title
     const own = said(s.comments)
@@ -414,6 +423,7 @@ export function read(written: Feed): Board {
     chapters,
     notes,
     fields,
+    ...(Object.keys(queries).length > 0 && { queries }),
     ...(loose.length > 0 && { loose }),
     ...(messages.length > 0 && { messages }),
   }

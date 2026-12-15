@@ -8,7 +8,7 @@ declare module "#em" {
     Calendar: External
     CompleteItem: Command<"CompleteItem", { userId: Field<string>; listId: Field<string>; itemId: Field<string> }>
     CompleteList: Command<"CompleteList", { userId: Field<string>; listId: Field<string> }>
-    CreateList: Command<"CreateList", { userId: Field<string>; listId: Field<string>; name: Field<string> }>
+    CreateList: Command<"CreateList", { userId: Field<string>; name: Field<string> }>
     DeleteItem: Command<"DeleteItem", { listId: Field<string>; itemId: Field<string> }>
     DeleteList: Command<"DeleteList", { userId: Field<string>; listId: Field<string> }>
     Integrations: Chapter
@@ -22,7 +22,7 @@ declare module "#em" {
     ListDeleted: Event<"ListDeleted", { userId: Field<string>; listId: Field<string> }>
     ListItems: View<"ListItems", { listId: Field<string, string, true>; itemId: Field<string, string, true>; title: Field<string>; done: Field<boolean>; deleted: Field<boolean> }, false, { listId: Field<string> }>
     ListManagement: Chapter
-    ListScreen: Screen
+    ListScreen: Screen<{ ListItems: { listId: Field<string, string, true>; itemId: Field<string, string, true>; title: Field<string>; done: Field<boolean>; deleted: Field<boolean> } }>
     Lists: Stream
     TaskScheduled: ExternalEvent<"TaskScheduled", { userId: Field<string>; listId: Field<string>; itemId: Field<string>; text: Field<string> }>
     TodoList: View<"TodoList", { userId: Field<string, string, true>; listId: Field<string, string, true>; name: Field<string>; itemCount: Field<number>; status: Field<"open" | "completed" | "deleted"> }, false, { userId: Field<string> }>

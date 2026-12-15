@@ -154,8 +154,10 @@ export interface Service {
   readonly [META]: ServiceData
 }
 
-export interface Screen {
+/** A screen, with the views it lists, each by name with its columns. */
+export interface Screen<V = unknown> {
   readonly [META]: ScreenData
+  readonly __views: V
 }
 
 export interface Stream {
@@ -324,9 +326,10 @@ function service(name: string, pkg: string): Noted {
   return noting(declare(name, { kind: "service", pkg } as ServiceData))
 }
 
-/** What an actor sees a slice on. Several slices can share one. */
-function screen(name: string): Noted {
-  return noting(declare(name, { kind: "screen" } as ScreenData))
+/** What an actor sees a slice on, and the views it shows. Several slices can share one. */
+function screen(name: string, views: readonly View[] = []): Noted {
+  const shown = views.map((v) => (v as unknown as { name: string }).name)
+  return noting(declare(name, { kind: "screen", views: shown } as ScreenData))
 }
 
 let streams = 0
@@ -672,12 +675,16 @@ export interface Slice {
 }
 
 /** A slice that issues a command: an actor's, or an automation's. */
-interface Issuing<P extends "change" | "automation"> extends Slice {
+interface Issuing<P extends "change" | "automation", Cmd extends Fields = Fields> extends Slice {
   /** Who issues the command; for an automation, the machine of ours that runs it, without one the first declared, or else System. */
   actor(...actors: P extends "change" ? [Actor, ...Actor[]] : [SystemActor]): this
-  /** Where the actors see it; without one, the command's form is drawn as their screen. */
-  screen(
-    screen: P extends "change" ? Screen : "An automation has no screen. Remove .screen().",
+  /**
+   * Where the actors see it; without one, the command's form is drawn as their screen. Its mapping
+   * fills the command's fields from the views the screen lists; the actor enters the rest.
+   */
+  screen<S extends Screen, O>(
+    screen: P extends "change" ? S : "An automation has no screen. Remove .screen().",
+    fill?: Shown<S, Cmd, O>,
   ): this
   /** The method is named after the command unless given. */
   service(
@@ -685,6 +692,11 @@ interface Issuing<P extends "change" | "automation"> extends Slice {
     method?: string,
   ): this
 }
+
+/** What a screen fills of a command: `c` holds each view the screen lists, by name. Nothing flows by name. */
+type Shown<S, Cmd extends Fields, O> = (
+  c: S extends Screen<infer V> ? V : never,
+) => O & Out<Cmd> & { [K in Exclude<keyof O, keyof Cmd>]: never }
 
 /** A state view. */
 interface Showing extends Slice {
@@ -743,7 +755,7 @@ type Kept<C extends Ctx, N> = N extends ExternalEvent
 
 /** The command is issued; no event yet. */
 export interface Commanded<C extends Ctx, Cmd extends Fields, P extends "change" | "automation">
-  extends Issuing<P>,
+  extends Issuing<P, Cmd>,
     Gate<"A slice has no event. Add .event() before .spec()."> {
   /** What the handler reads, every row or those its filter picks: its columns join the context. */
   query<N extends object>(view: Single<N, AnyView>): Commanded<Queried<C, N, never>, Cmd, P>
@@ -783,7 +795,7 @@ export interface Handled<
   Cmd extends Fields,
   Em extends Fields,
   P extends "change" | "automation",
-> extends Issuing<P> {
+> extends Issuing<P, Cmd> {
   /** Another event it can record: outcomes are alternatives, and each specification says which. */
   event<N extends object>(
     event: Filled<C, N, AnyEvent, ".event()">,
@@ -1028,7 +1040,15 @@ function chain(data: SliceData, context: Context, scope: InScope) {
           : { actors: [...data.actors, ...named] },
       )
     },
-    screen: (screen: unknown) => next({ screen: resolve(screen, "m.screen") as ScreenData }),
+    screen: (screen: unknown, fill?: MapFn) => {
+      const shown = resolve(screen, "m.screen") as ScreenData
+      if (!fill || !data.command) return next({ screen: shown })
+      const views = shown.views.flatMap((name): InScope => {
+        const view = REGISTRY.get(name)?.data
+        return view?.kind === "view" ? [[name, view]] : []
+      })
+      return next({ screen: shown, filled: probe(data.command.decl, {}, views, fill) })
+    },
     service: (service: unknown, method?: string) => {
       const api = resolve(service, "m.service") as ServiceData
       return next({ service: method === undefined ? { service: api } : { service: api, method } })

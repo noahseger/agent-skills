@@ -112,7 +112,8 @@
 .button text { font: var(--font-button); fill: var(--inverse); }
 .card.dim .button rect { fill: var(--panel); stroke: var(--wire); }
 .card.dim .button text { fill: var(--muted); }
-.table .col, .table .more { font: var(--font-table); fill: var(--muted); }
+.table .caption, .table .col, .table .more { font: var(--font-table); fill: var(--muted); }
+.table .button.row text { font: var(--font-table); }
 .table line { stroke: var(--line); }
 .table .cell { fill: var(--border); }
 .card .link rect { fill: currentColor; fill-opacity: 0.08; }
