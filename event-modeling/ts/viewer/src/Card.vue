@@ -53,9 +53,13 @@ const keyW = measure("KEY", "tag") + 6
       <rect :width="box.w - 2 * PAD" :height="BUTTON_H - 8" rx="4" />
       <Fit text-anchor="middle" :text="box.button ?? ''" :room="box.w - 36" font="button" :x="(box.w - 2 * PAD) / 2" :y="14" />
     </g>
-    <g v-for="(table, k) in box.tables ?? []" :key="table.name" class="table" :transform="`translate(${PAD} ${at.tables[k]})`">
-      <Fit class="caption" :text="words(table.name)" :room="box.w - 2 * PAD" font="table" :x="0" :y="9" />
-      <g :transform="`translate(0 ${CAPTION_H})`">
+    <g v-for="(table, k) in box.tables ?? []" :key="table.name" class="table" :transform="`translate(${PAD} ${at.tables[k]?.top})`">
+      <Fit class="caption" :text="`${table.inputs.length > 0 ? 'Query ' : ''}${words(table.name)}`" :room="box.w - 2 * PAD" font="table" :x="0" :y="9" />
+      <g v-for="(input, i) in table.inputs" :key="input" class="input" :transform="`translate(0 ${CAPTION_H + i * INPUT_H})`">
+        <rect :width="box.w - 2 * PAD" :height="INPUT_H - 5" rx="4" />
+        <Fit :text="input" :room="box.w - 38" font="input" :x="7" :y="12" />
+      </g>
+      <g :transform="`translate(0 ${CAPTION_H + table.inputs.length * INPUT_H})`">
       <rect class="head" :width="box.w - 2 * PAD" :height="16" rx="3" />
       <Fit
         v-for="col in table.columns"

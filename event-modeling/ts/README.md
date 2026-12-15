@@ -462,6 +462,8 @@ diagram does not draw its screen.
 
 A screen can list the views it shows: `m.screen("ListScreen", [d.ListItems])`. Its card then draws
 a table for each, under the view's name, in every slice on that screen, below the slice's own form.
+A view read with `.context()` is headed "Query", with an input for each context field above its
+table, on every screen that shows it.
 A screen no slice names yet is drawn in a column of its own, where you declare it, so you can lay
 out what an actor sees before any slice is written. It may be declared above its views.
 

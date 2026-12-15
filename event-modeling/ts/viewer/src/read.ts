@@ -279,6 +279,7 @@ export function read(written: Feed): Board {
   // A screen names the views it shows; each is an element in the slice that builds or reads it.
   const viewOf = new Map(slices.flatMap((s) => (s.readmodels ?? []).map((r) => [r.title, r])))
 
+  const queries: Record<string, string[]> = {}
   const boardSlice = (s: SpecSlice): BoardSlice => {
     const { command, trigger, polled, heard, recorded, projection, shows, reads } = parts(s)
     for (const el of [
@@ -342,6 +343,7 @@ export function read(written: Feed): Board {
     if (reads.length > 0) out.reads = reads.map((r) => r.title)
     if (shows.length > 0) out.read_models = shows.map(element)
     if (shows.length > 0 && screen && names(screen).length > 0) out.context = names(screen)
+    if (shows[0] && out.context) queries[shows[0].title] = out.context
     if (polled) out.polls = polled.title
     const own = said(s.comments)
     if (own.length > 0) out.notes = own
@@ -412,6 +414,7 @@ export function read(written: Feed): Board {
     chapters,
     notes,
     fields,
+    ...(Object.keys(queries).length > 0 && { queries }),
     ...(loose.length > 0 && { loose }),
     ...(messages.length > 0 && { messages }),
   }

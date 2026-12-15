@@ -464,10 +464,10 @@ export interface Face {
   detail?: number
   /** Each field and its baseline. */
   fields: { text: string; y: number }[]
-  /** A screen's wireframe: each input and its top, its button's top, each table's. */
+  /** A screen's wireframe: each input and its top, its button's top, and each view's name, inputs and table. */
   inputs: { text: string; y: number }[]
   button?: number
-  tables: number[]
+  tables: { top: number; inputs: { text: string; y: number }[]; table: number }[]
   h: number
 }
 
@@ -505,10 +505,12 @@ export function face(
   let y = body + 4 + form.length * INPUT_H
   const button = box.button === undefined ? undefined : y
   if (button !== undefined) y += BUTTON_H
-  const tables = (box.tables ?? []).map(() => {
+  const tables = (box.tables ?? []).map((t) => {
     const top = y
-    y += CAPTION_H + TABLE_H
-    return top
+    const asked = t.inputs.map((text, i) => ({ text, y: top + CAPTION_H + i * INPUT_H }))
+    const table = top + CAPTION_H + asked.length * INPUT_H
+    y = table + TABLE_H
+    return { top, inputs: asked, table }
   })
   return {
     ...lines,
@@ -520,9 +522,10 @@ export function face(
   }
 }
 
-/** A view on a screen: its name over its columns and rows. */
+/** A view on a screen: its name, the context a reader asks it with, then its columns and rows. */
 export interface Table {
   name: string
+  inputs: string[]
   fields: string[]
   /** One for a view with no key column, which has one row; otherwise the table shows two. */
   rows?: 1
@@ -840,7 +843,7 @@ export function layout(model: Board, measure: Measure): Layout {
       reference?: boolean
       form?: string[]
       button?: string
-      tables?: Element[]
+      tables?: (Element & { inputs: string[] })[]
       /** The command sent from each row of a view's table. */
       rowButton?: { view: string; text: string }
       /** A screen's notes: its name may be its method's, which a command shares. */
@@ -871,6 +874,7 @@ export function layout(model: Board, measure: Measure): Layout {
               const room = CARD_W - 2 * PAD - (button === undefined ? 0 : ROW_BUTTON_W)
               return {
                 name: view.name,
+                inputs: view.inputs,
                 fields: view.fields,
                 ...(view.keys.length === 0 && !view.list && { rows: 1 as const }),
                 ...(button !== undefined && { button }),
@@ -945,10 +949,15 @@ export function layout(model: Board, measure: Measure): Layout {
       const method = s.ui.slice(slash + 1)
       // The wireframe is the command's form, then a table for each view the screen shows.
       const command = s.command ? parse(s.command) : undefined
-      const tables = (s.views ?? s.read_models?.slice(0, 1) ?? []).map(parse)
+      // Each view is asked with its context, on every screen that shows it.
+      const own = s.read_models?.[0] ? parse(s.read_models[0]).name : undefined
+      const tables = (s.views ?? s.read_models?.slice(0, 1) ?? []).map(parse).map((view) => ({
+        ...view,
+        inputs: model.queries?.[view.name] ?? (view.name === own ? (s.context ?? []) : []),
+      }))
       // The screen fills some of the command's fields from its views; the actor enters the rest.
       const fills = (command && s.mapping?.[command.name]) || {}
-      const form = command ? command.fields.filter((f) => !(f in fills)) : (s.context ?? [])
+      const form = command ? command.fields.filter((f) => !(f in fills)) : []
       // A command filled whole from one view is sent from a row: its button is on each.
       const from = Object.values(fills).flatMap((f) => ("from" in f ? [f.from.split(".")[0]] : []))
       const row = form.length === 0 ? tables.find((t) => t.name === from[0])?.name : undefined

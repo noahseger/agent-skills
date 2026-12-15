@@ -13,7 +13,6 @@ import {
   around,
   type Box,
   bounds,
-  CAPTION_H,
   CARD_W,
   type Column,
   crumbs,
@@ -249,14 +248,24 @@ test("a screen is a wireframe of its command or its view", () => {
   assert.equal(create?.button, "CreateList")
   assert.equal(create?.tables, undefined)
   const list = out.boxes.find((b) => b.kind === "ui" && b.name === "ListTodoLists")
-  assert.deepEqual(list?.form, ["userId"])
+  assert.deepEqual(list?.form, [])
   const [table] = list?.tables ?? []
   assert.deepEqual(
-    [table?.name, table?.fields],
-    ["TodoList", ["userId", "listId", "name", "itemCount", "status"]],
+    [table?.name, table?.inputs, table?.fields],
+    ["TodoList", ["userId"], ["userId", "listId", "name", "itemCount", "status"]],
   )
   assert.equal(list?.button, undefined)
   assert.ok(table && table.columns.length < 5 && table.more)
+})
+
+test("a view's context is asked under its name on every screen that shows it", () => {
+  const screens = out.boxes.filter((b) => b.kind === "ui" && b.name === "ListScreen")
+  assert.ok(screens.length > 1)
+  for (const screen of screens)
+    assert.deepEqual(
+      screen.tables?.map((t) => [t.name, t.inputs]),
+      [["ListItems", ["listId"]]],
+    )
 })
 
 test("a screen's table shows one row for a view with no key column, and two for any other", () => {
@@ -458,8 +467,8 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           form: ["name"],
           button: "Add",
           tables: [
-            { name: "A", fields: ["id", "name"], columns: [], more: 0 },
-            { name: "B", fields: ["id"], columns: [], more: 0 },
+            { name: "A", inputs: ["id"], fields: ["id", "name"], columns: [], more: 0 },
+            { name: "B", inputs: [], fields: ["id"], columns: [], more: 0 },
           ],
         }
         const at = face(box)
@@ -469,7 +478,7 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           ...(at.detail === undefined ? [] : [at.detail + TEXT_DROP]),
           ...at.inputs.map((i) => i.y + 17),
           ...(at.button === undefined ? [] : [at.button + 20]),
-          ...at.tables.flatMap((top) => [top + 9, top + CAPTION_H + 44]),
+          ...at.tables.flatMap((t) => [t.top + 9, ...t.inputs.map((i) => i.y + 17), t.table + 44]),
           ...at.fields.map((f) => f.y + TEXT_DROP),
         ]
         const where = `${kind}${compact ? " compact" : ""}, ${title.length} title lines`

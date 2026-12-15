@@ -84,6 +84,8 @@ export interface Board {
   notes: Record<string, Note[]>
   /** Per element, its fields as its schema types them. */
   fields?: Record<string, BoardField[]>
+  /** Per view, the context a reader asks it with, which every screen that shows it draws. */
+  queries?: Record<string, string[]>
   loose?: Loose[]
   /** The errors, then the warnings. */
   messages?: Message[]
