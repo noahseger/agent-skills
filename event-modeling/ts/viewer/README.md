@@ -64,6 +64,12 @@ and keyboard. Check that the selected row stays visible and that the legend stil
 matches the drawing. Try a narrow viewport, increased page zoom and a larger default
 font size separately.
 
+Focus a slice heading on the canvas and step both ways with the arrow keys.
+Reverse direction before the move finishes. Each slice should land in the same
+place as selecting it in the sidebar, with its cards visible. The inspector
+should scroll to the top without fading out. Check that Tab still brings an
+offscreen heading into view and that Back and Forward restore the framing.
+
 For type comparisons, show the same model at the same zoom before revealing the
 font names. Look at the full canvas as well as a dense example. Record what people
 enjoy about each version alongside any reading or navigation difficulties.

@@ -115,7 +115,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <Inspector :kind="box?.kind ?? 'slice'" :slice-type="slice.sliceType" @close="$emit('close')">
+  <Inspector :subject="box?.id ?? column.index" :kind="box?.kind ?? 'slice'" :slice-type="slice.sliceType" @close="$emit('close')">
     <template #title><Name v-if="box" :name="box.name" /><template v-else>{{ column.title }}</template></template>
     <Annotation v-for="(note, i) in notes" :key="i" :note="note">
       <strong v-if="!declaration && note.subject !== column.title">{{ note.subject }} · </strong>

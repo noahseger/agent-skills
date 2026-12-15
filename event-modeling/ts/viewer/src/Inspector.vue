@@ -1,14 +1,27 @@
 <script setup lang="ts">
+import { useTemplateRef, watch } from "vue"
 import type { SliceType } from "../../src/spec.ts"
 import Icon from "./Icon.vue"
 import { inspectorLabel, type Kind } from "./layout.ts"
 
-defineProps<{ kind: Kind | "slice" | "model"; sliceType?: SliceType | undefined }>()
+const props = defineProps<{
+  kind: Kind | "slice" | "model"
+  sliceType?: SliceType | undefined
+  subject?: string | number
+}>()
 defineEmits<{ close: [] }>()
+
+// Start each selection at the top without replaying the panel's entrance.
+const panel = useTemplateRef("panel")
+watch(
+  () => props.subject,
+  () => panel.value?.scrollTo(0, 0),
+  { flush: "post" },
+)
 </script>
 
 <template>
-  <aside class="detail" aria-label="Details">
+  <aside ref="panel" class="detail" aria-label="Details">
     <header class="panel">
       <span class="kind" :class="kind">{{ inspectorLabel(kind, sliceType) }}</span>
       <h2 tabindex="-1"><slot name="title" /></h2>

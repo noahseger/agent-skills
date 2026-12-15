@@ -365,7 +365,6 @@ onUnmounted(() => {
       <div v-else class="empty">Waiting for the model…</div>
       <Detail
         v-if="selectedColumn && drawn && model"
-        :key="selectedBox?.id ?? selectedColumn.index"
         :box="selectedBox"
         :inert="drawerOpen"
         :column="selectedColumn"

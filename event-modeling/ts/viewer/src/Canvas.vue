@@ -54,11 +54,13 @@ const emit = defineEmits<{
 
 const el = ref<HTMLDivElement | null>(null)
 const view = ref({ x: 0, y: 0, k: 1 })
-const level = computed(() => zoomLevel(view.value.k))
+// Panning at a fixed zoom must not remeasure and redraw the summary cards.
+const scaleFactor = computed(() => view.value.k)
+const level = computed(() => zoomLevel(scaleFactor.value))
 // The board scales under its labels. The headers share screen coordinates
 // at small scales so that neither has to compete with the first lane.
-const scales = computed(() => labelScales(view.value.k))
-const nameHeight = computed(() => headingHeight(view.value.k) * scales.value.height)
+const scales = computed(() => labelScales(scaleFactor.value))
+const nameHeight = computed(() => headingHeight(scaleFactor.value) * scales.value.height)
 const nameTop = computed(() => props.layout.nameY + NAME_H - nameHeight.value / scales.value.label)
 const travelling = ref(false)
 const viewport = ref({ w: 0, h: 0 })
@@ -328,6 +330,9 @@ function reveal(event: FocusEvent) {
   const target = event.target
   if (target === event.currentTarget) return
   if (!(target instanceof SVGElement) || !target.matches(":focus-visible") || !el.value) return
+  // Arrow keys focus the destination before its first frame. Panning to its
+  // old position would cancel the fit. Tab still reveals other headings.
+  if (fitted !== undefined && target.matches(".slice-head.selected")) return
   const viewport = el.value.getBoundingClientRect()
   const rect = target.getBoundingClientRect()
   const left = viewport.left + Math.min(gutter(view.value.k), viewport.width / 2) + 4
@@ -358,8 +363,7 @@ const heads = computed(() =>
     const font: "title" | "slice" = selected && level.value !== "overview" ? "title" : "slice"
     const center = (col.x + col.cardsW / 2) * scales.value.label
     const half = Math.min(header.room, measure(text, font)) / 2
-    const clipped = center - half < visible.value.left || center + half > visible.value.right
-    return { col, ...header, selected, font, text: clipped ? "" : text }
+    return { col, ...header, selected, font, text, left: center - half, right: center + half }
   }),
 )
 
@@ -391,7 +395,7 @@ const bands = computed(() =>
 )
 
 /** A lane's name wraps in the label column as far as its lane is tall, its kind under it. */
-const laneWidth = computed(() => gutter(view.value.k) / view.value.k)
+const laneWidth = computed(() => gutter(scaleFactor.value) / scaleFactor.value)
 const laneRoom = computed(() => (laneWidth.value - 16) * scales.value.label - 8)
 const laneLines = (row: Row) => Math.max(1, Math.floor((row.h * scales.value.label - 45) / 15) + 1)
 const drawnLines = (row: Row) =>
@@ -456,7 +460,7 @@ defineExpose({
         </g>
         <line class="lane-line" :x1="0" :x2="layout.width" :y1="layout.height" :y2="layout.height" />
 
-        <g v-for="{ col, width, radius, room, text, font, textX, mark, markX, selected } in heads" :key="col.index">
+        <g v-for="{ col, width, radius, room, text, font, textX, mark, markX, selected, left, right } in heads" :key="col.index">
           <g
             class="slice-head"
             :class="{ selected: selected && !selectedBox, current: selected, hover: hoverColumn === col.index }"
@@ -470,7 +474,7 @@ defineExpose({
               <title>{{ col.title }}</title>
               <path :d="head(-width / 2, 0, width, radius)" />
               <Fit
-                v-if="text"
+                v-if="text && left >= visible.left && right <= visible.right"
                 text-anchor="middle"
                 :text="text"
                 :room="room"
