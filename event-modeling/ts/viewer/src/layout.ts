@@ -1755,6 +1755,9 @@ export const FIT_MARGIN = 24
 /** What the canvas fits and fades the other lanes for: a slice, or a chapter, all its slices and its notes. */
 export type Scope = Exclude<Selection, "model">
 
+export const isSlice = (scope: Scope | null): scope is { column: number } =>
+  scope !== null && "column" in scope && scope.name === undefined
+
 /** The event or polled view that starts an automation can live in another slice. */
 export function automationStart(layout: Layout, cards: Box[]) {
   const processor = cards.find((b) => b.kind === "automation")
@@ -1991,10 +1994,10 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
 
 /** Keep wayfinding labels at their natural size until zoom exceeds 100%.
  * Detail cards and their bounding boxes still scale together. */
-export function labelScales(k: number) {
+export function labelScales(k: number, cards = zoomLevel(k)) {
   const label = Math.min(1, k)
-  const card = zoomLevel(k) === "detail" ? 1 : k
-  return { label, card, height: label / card }
+  const card = cards === "detail" ? 1 : k
+  return { label, card, height: zoomLevel(k) === "detail" ? label : 1 }
 }
 
 export function zoomLevel(k: number) {
@@ -2050,7 +2053,14 @@ export interface View {
   x: number
   y: number
   k: number
+  /** A slice may need a smaller scale than usual to show its full height. */
+  detailFrom?: number
 }
+
+export function cardLevel({ k, detailFrom }: View) {
+  return detailFrom !== undefined && k >= detailFrom ? "detail" : zoomLevel(k)
+}
+
 type Viewport = { w: number; h: number }
 
 /** Interpolate the camera itself so text, hit testing and routes all see the displayed scale.
@@ -2060,6 +2070,8 @@ export function cameraMove(from: View, to: View, { w, h }: Viewport) {
   const dy = (h / 2 - from.y) / from.k - (h / 2 - to.y) / to.k
   const screens = (Math.hypot(dx, dy) * Math.min(from.k, to.k)) / w
   const travel = Math.min(1, Math.max(0, (screens - 0.8) / 1.15))
+  // A pullback between two detailed slices must not flash their summaries.
+  const keepDetail = cardLevel(from) === "detail" && cardLevel(to) === "detail"
   return {
     duration: 300 + travel * 155,
     at(t: number): View {
@@ -2073,6 +2085,7 @@ export function cameraMove(from: View, to: View, { w, h }: Viewport) {
         x: w / 2 + (from.x + (to.x - from.x) * fraction - w / 2) * pull,
         y: h / 2 + (from.y + (to.y - from.y) * fraction - h / 2) * pull,
         k: k * pull,
+        ...(keepDetail && { detailFrom: k * pull }),
       }
     },
   }
@@ -2154,6 +2167,7 @@ export function fitTo(
     x: Math.max(centered, margin + gutter(scale) - scale * left),
     y: (viewport.h + extra) / 2 - scale * (b.y + b.h / 2),
     k: scale,
+    ...(isSlice(scope) && { detailFrom: scale }),
   }
 }
 

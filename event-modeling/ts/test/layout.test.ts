@@ -21,6 +21,7 @@ import {
   type Column,
   cameraMove,
   cardHeader,
+  cardLevel,
   chapterBand,
   crumbs,
   direct,
@@ -82,6 +83,7 @@ import {
   TITLE_LINE,
   titled,
   usedLanes,
+  type View,
   valueLines,
   wording,
   wrap,
@@ -1848,6 +1850,31 @@ test("a fitted slice fills the viewport top to bottom, centred, no closer than M
     )
   }
   assert.equal(fitTo(out, scope, { w: 1e5, h: 1e5 }, measure)?.k, MAX_ZOOM)
+})
+
+test("focusing a slice keeps full cards even when its fitted zoom normally hides fields", () => {
+  for (const size of [
+    { w: 819, h: 843 },
+    { w: 390, h: 390 },
+  ]) {
+    const overview = fitTo(out, null, size, measure)
+    assert.ok(overview)
+    assert.equal(cardLevel(overview), zoomLevel(overview.k))
+    let previous: View | undefined
+    for (const { index } of out.columns) {
+      const view = fitTo(out, { column: index }, size, measure)
+      assert.ok(view)
+      assert.equal(cardLevel(view), "detail")
+      assert.equal(labelScales(view.k, cardLevel(view)).card, 1)
+      assert.equal(cardLevel({ ...view, k: view.k * 1.25 }), "detail")
+      assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), zoomLevel(view.k * 0.8))
+      if (previous) {
+        const move = cameraMove(previous, view, size)
+        for (const t of [0.1, 0.5, 0.9]) assert.equal(cardLevel(move.at(t)), "detail")
+      }
+      previous = view
+    }
+  }
 })
 
 test("overview, names and detail follow the space available for text", () => {

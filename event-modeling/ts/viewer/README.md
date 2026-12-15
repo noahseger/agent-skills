@@ -40,9 +40,13 @@ Use a rule under each chapter title to show its extent. A slice selection outlin
 the column. An element selection emphasizes the card and its immediate connections.
 The inspector and canvas use the same card IDs so repeated names stay distinct.
 
-Fit a slice in the space beside the pinned lane names. When selecting an element
-with links across slices, show the connected cards and their routes together if
-their full names fit. Otherwise keep the selected element readable. Interpolate
+Fit a slice in the space beside the pinned lane names. Keep full cards visible
+while stepping between slices, even when a tall slice needs a smaller scale.
+Only switch back to summaries when the reader zooms out past that framing or
+chooses an overview such as Fit. Keep header sizing independent of card detail.
+
+When an element links across slices, show its connected cards and their routes
+together if their full names fit. Otherwise keep the selected element readable. Interpolate
 the camera position and zoom together so the diagram measures labels at the scale
 being displayed. Skip the transition when the reader prefers reduced motion.
 

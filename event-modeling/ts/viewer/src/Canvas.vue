@@ -9,11 +9,13 @@ import {
   type Box,
   CHAPTER_H,
   cameraMove,
+  cardLevel,
   chapterBand,
   fitLines,
   fitTo,
   gutter,
   nameHeight as headingHeight,
+  isSlice,
   KIND,
   LABEL_W,
   LANE_FADE,
@@ -30,6 +32,7 @@ import {
   summaryDrawing,
   touches,
   usedLanes,
+  type View,
   zoomLevel,
 } from "./layout.ts"
 import Mark from "./Mark.vue"
@@ -53,13 +56,14 @@ const emit = defineEmits<{
 }>()
 
 const el = ref<HTMLDivElement | null>(null)
-const view = ref({ x: 0, y: 0, k: 1 })
+const view = ref<View>({ x: 0, y: 0, k: 1 })
 // Panning at a fixed zoom must not remeasure and redraw the summary cards.
 const scaleFactor = computed(() => view.value.k)
 const level = computed(() => zoomLevel(scaleFactor.value))
+const cards = computed(() => cardLevel(view.value))
 // The board scales under its labels. The headers share screen coordinates
 // at small scales so that neither has to compete with the first lane.
-const scales = computed(() => labelScales(scaleFactor.value))
+const scales = computed(() => labelScales(scaleFactor.value, cards.value))
 const nameHeight = computed(() => headingHeight(scaleFactor.value) * scales.value.height)
 const nameTop = computed(() => props.layout.nameY + NAME_H - nameHeight.value / scales.value.label)
 const travelling = ref(false)
@@ -93,7 +97,10 @@ function refit(smooth = false) {
     return
   }
   const current = view.value
-  if (next.x === current.x && next.y === current.y && next.k === current.k) return
+  if (next.x === current.x && next.y === current.y && next.k === current.k) {
+    view.value = next
+    return
+  }
   const motion = cameraMove(current, next, size)
   const start = performance.now()
   travelling.value = true
@@ -130,7 +137,7 @@ watch(
   },
 )
 function fitSelection(scope: Scope | null) {
-  if (beforeFit && scope && "column" in scope && !("name" in scope)) {
+  if (beforeFit && isSlice(scope)) {
     beforeFit = { scope: { ...scope } }
     return
   }
@@ -155,7 +162,7 @@ function position() {
 }
 function restorePosition(saved: ReturnType<typeof position>) {
   if ("scope" in saved) return fit(saved.scope)
-  moveTo({ x: saved.x, y: saved.y, k: saved.k })
+  moveTo(saved)
 }
 function moveTo(next: typeof view.value) {
   beforeFit = undefined
@@ -169,7 +176,12 @@ function pan(dx: number, dy: number) {
 
 function zoomAt(k: number, px: number, py: number) {
   const ratio = k / view.value.k
-  moveTo({ x: px - (px - view.value.x) * ratio, y: py - (py - view.value.y) * ratio, k })
+  moveTo({
+    ...view.value,
+    x: px - (px - view.value.x) * ratio,
+    y: py - (py - view.value.y) * ratio,
+    k,
+  })
 }
 function zoom(factor?: number) {
   const box = el.value?.getBoundingClientRect()
@@ -320,7 +332,7 @@ function cardClass(b: Box) {
   return state
 }
 const drawing = computed(() =>
-  level.value === "names"
+  cards.value === "names"
     ? summaryDrawing(props.layout, scales.value.label, measure)
     : props.layout,
 )
@@ -401,7 +413,7 @@ const laneLines = (row: Row) => Math.max(1, Math.floor((row.h * scales.value.lab
 const drawnLines = (row: Row) =>
   fitLines(row.label, laneRoom.value, laneLines(row), (s) => measure(s, "lane")).length
 const notes = computed(() =>
-  level.value === "detail"
+  cards.value === "detail"
     ? [...props.layout.chapters, ...props.layout.columns].flatMap((c) => c.notes ?? [])
     : noteBadges(props.layout, drawing.value.boxes, scales.value.label, measure),
 )
@@ -417,8 +429,9 @@ const transform = computed(
 defineExpose({
   position: () => ({ ...position(), beforeFit }),
   restore(saved: ReturnType<typeof position> & { beforeFit?: typeof beforeFit }) {
-    restorePosition(saved)
-    beforeFit = saved.beforeFit
+    const { beforeFit: previous, ...position } = saved
+    restorePosition(position)
+    beforeFit = previous
   },
   fit: fitSelection,
   toggleFit,
@@ -452,7 +465,7 @@ defineExpose({
           <rect width="1" height="1" fill="url(#pin-fade)" />
         </mask>
       </defs>
-      <g class="world" :class="{ travelling }" :data-level="level" :style="{ transform }">
+      <g class="world" :class="{ travelling }" :data-level="cards" :style="{ transform }">
         <rect class="page" :x="0" :y="0" :width="layout.width" :height="layout.height" />
         <g v-for="row in layout.rows" :key="row.id">
           <rect class="lane" :class="row.kind" :x="0" :y="row.y" :width="layout.width" :height="row.h" />
@@ -538,7 +551,7 @@ defineExpose({
           :key="box.id"
           :box="box"
           :scale="scales.card"
-          :level="level"
+          :level="cards"
           :class="cardClass(box)"
           @click.stop="!moved && emit('selectCard', box)"
           @pick="emit('selectCard', box)"
