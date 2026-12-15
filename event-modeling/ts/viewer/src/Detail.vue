@@ -1,9 +1,25 @@
 <script setup lang="ts">
 import { computed } from "vue"
+import Annotation from "./Annotation.vue"
 import type { Board, BoardField } from "./board.ts"
-import { type Box, type Column, firstCard, KIND, type Layout, type Spec, source } from "./layout.ts"
+import Icon from "./Icon.vue"
+import Inspector from "./Inspector.vue"
+import {
+  automationStart,
+  type Box,
+  type Column,
+  connectionGroups,
+  FIRST_CARD_LABEL,
+  firstCard,
+  firstCardLabel,
+  KIND,
+  type Layout,
+  type Spec,
+  source,
+} from "./layout.ts"
 import Messages from "./Messages.vue"
 import Name from "./Name.vue"
+import SidebarSection from "./SidebarSection.vue"
 import SliceFacts from "./SliceFacts.vue"
 import Specs from "./Specs.vue"
 
@@ -14,37 +30,46 @@ const props = defineProps<{
   model: Board
 }>()
 const emit = defineEmits<{
+  preview: [id: string | null]
   close: []
   goto: [column: number]
   link: [canonical: string]
 }>()
 const slice = computed(() => props.column.slice)
+// An automation represents its slice. Its name can also belong to an unrelated command.
+const declaration = computed(() => (props.box?.kind === "automation" ? null : props.box))
+const elements = computed(() => props.layout.boxes.filter((b) => b.column === props.column.index))
+
 // Everything said about the selected element, in whichever slice says it; a slice's own are in its facts.
 const said = computed(() => {
-  const name = props.box?.name
-  if (!name) return []
+  const name = declaration.value?.name
+  if (!name) return props.box ? props.column.messages : []
   const all = [...props.layout.columns.flatMap((c) => c.messages), ...props.layout.model.messages]
   return [...new Set(all)].filter((m) => m.element === name)
 })
 
 // A compact card is a reference; its fields and notes are where the element is drawn in full.
 const full = computed(() => {
-  const box = props.box
-  return box?.compact ? firstCard(props.layout, box.name) : box
+  const box = declaration.value
+  return box?.compact ? (firstCard(props.layout, box) ?? box) : box
 })
-const fields = computed(() => ({ fields: full.value?.fields ?? [], keys: full.value?.keys ?? [] }))
+const notes = computed(() => (declaration.value ? full.value?.notes : props.column.notes))
+const showsContext = computed(() => !props.box || props.box.kind === "ui")
+const fields = computed(() => {
+  if (showsContext.value) return slice.value.context ?? []
+  const box = full.value
+  if (!box) return []
+  const typed = props.model.fields?.[box.name]
+  return box.fields.map((name) => typed?.find((f) => f.name === name) ?? { name, type: "" })
+})
 
 // Each field with its type, then an object's own fields beneath it, indented.
 const rows = computed(() => {
-  const typed = props.box ? (props.model.fields?.[props.box.name] ?? []) : []
   const flat = (f: BoardField, depth: number): { f: BoardField; depth: number }[] => [
     { f, depth },
     ...(f.fields ?? []).flatMap((s) => flat(s, depth + 1)),
   ]
-  return fields.value.fields.flatMap((name) => {
-    const f = typed.find((t) => t.name === name)
-    return f ? flat(f, 0) : [{ f: { name, type: "" }, depth: 0 }]
-  })
+  return fields.value.flatMap((f) => flat(f, 0))
 })
 
 const mapping = computed(() =>
@@ -53,9 +78,24 @@ const mapping = computed(() =>
     : undefined,
 )
 
-// The element's specifications, its slice's first, or the slice's when nothing is selected.
+// The card can be offscreen. Name its actual lane beside the event in the link.
+function sourceStream(box: Box) {
+  if (box.kind !== "event" || box.column === props.column.index) return
+  return props.layout.rows.find(
+    (row) => row.kind === "stream" && box.y >= row.y && box.y < row.y + row.h,
+  )?.label
+}
+
+const connections = computed(() => {
+  if (props.box) return connectionGroups(props.layout, props.box)
+  const trigger = automationStart(props.layout, elements.value)
+  const boxes = trigger ? [trigger, ...elements.value.filter((b) => b !== trigger)] : elements.value
+  return boxes.length > 1 ? [{ label: "In this slice", boxes }] : []
+})
+
+// Automations and slices share their examples. A declaration can appear in many slices.
 const groups = computed(() => {
-  const name = props.box?.name
+  const name = declaration.value?.name
   const here = props.column.index
   const mine = (s: Spec) =>
     name ? s.steps.some((st) => st.cards.some((c) => c.name === name)) : s.column === here
@@ -75,47 +115,57 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <aside class="detail" aria-label="Details">
-    <header>
-      <span class="kind" :class="box?.kind ?? 'slice'">{{ box ? KIND[box.kind] : "slice" }}</span>
-      <h2><Name v-if="box" :name="box.name" /><template v-else>{{ column.title }}</template></h2>
-      <button class="close" type="button" title="Close (Esc)" @click="$emit('close')">×</button>
-    </header>
+  <Inspector :kind="box?.kind ?? 'slice'" :slice-type="slice.sliceType" @close="$emit('close')">
+    <template #title><Name v-if="box" :name="box.name" /><template v-else>{{ column.title }}</template></template>
+    <Annotation v-for="(note, i) in notes" :key="i" :note="note">
+      <strong v-if="!declaration && note.subject !== column.title">{{ note.subject }} · </strong>
+    </Annotation>
 
-    <SliceFacts v-if="!box" :layout="layout" :column="column" />
+    <button v-if="box?.canonical" class="element named link" type="button" :aria-label="firstCardLabel(box)" @click="$emit('link', box.canonical)">
+      <Icon name="first" />{{ FIRST_CARD_LABEL }}
+    </button>
 
-    <template v-if="fields.fields.length">
-      <h3>{{ box?.kind === "ui" ? "Query" : "Fields" }}</h3>
+    <SidebarSection v-for="group in connections" :key="group.label" :heading="group.label">
+      <button v-for="next in group.boxes" :key="next.id" class="connection" type="button"
+        @pointerenter="$emit('preview', next.id)" @pointerleave="$emit('preview', null)"
+        @focus="$emit('preview', next.id)" @blur="$emit('preview', null)"
+        @click="$emit('link', next.id)">
+        <span class="kind" :class="next.kind">{{ KIND[next.kind] }}</span>
+        <span><Name :name="next.name" /><span v-if="sourceStream(next)" class="origin"> · {{ sourceStream(next) }} stream</span></span>
+        <Icon name="chevron" />
+      </button>
+    </SidebarSection>
+
+    <SidebarSection v-if="rows.length" :heading="showsContext ? 'Context' : 'Fields'">
       <table>
         <tr v-for="({ f, depth }, i) in rows" :key="i">
-          <td class="name" :style="{ paddingLeft: `${depth * 14}px` }">{{ f.name }}{{ f.optional ? "?" : "" }}</td>
+          <td class="name" :style="{ '--depth': depth }">{{ f.name }}{{ f.optional ? "?" : "" }}</td>
           <td class="type">{{ f.type }}</td>
           <td class="hint">
-            <span v-if="depth === 0 && fields.keys.includes(f.name)" class="kind" :class="box?.kind">KEY</span>
+            <span v-if="depth === 0 && full?.keys.includes(f.name)" class="kind" :class="box?.kind">KEY</span>
             <template v-else-if="depth === 0 && mapping?.[f.name]">{{ source(mapping[f.name]!) }}</template>
-            <div v-if="f.description" class="said">{{ f.description }}</div>
+            <div v-if="f.description" class="said info">{{ f.description }}</div>
           </td>
         </tr>
       </table>
-    </template>
+    </SidebarSection>
 
-    <!-- A declaration in no slice has no slice to name. -->
-    <template v-if="box && layout.boxes.some((b) => b.column === column.index && b.id !== box?.id)">
-      <h3>Slice</h3>
+    <SliceFacts v-if="!box" :layout="layout" :column="column" />
+
+    <!-- When the current slice has examples, their heading already links back to it. -->
+    <SidebarSection v-if="declaration && !groups.some((g) => g.column === column.index) && elements.length > 1" heading="Slice">
       <dl><dt>Name</dt><dd><Name :name="column.label" link @click="$emit('goto', column.index)" /></dd></dl>
-    </template>
+    </SidebarSection>
 
-    <template v-if="said.length">
-      <h3>Validation</h3>
-      <Messages :messages="said" :boxes="layout.boxes" :self="box?.name" />
-    </template>
+    <SidebarSection v-if="said.length" heading="Checks">
+      <Messages :messages="said" :boxes="layout.boxes" :self="declaration?.name" />
+    </SidebarSection>
 
-    <template v-if="groups.length">
-      <h3>Specifications</h3>
+    <SidebarSection v-if="groups.length" :heading="box?.kind === 'automation' ? 'Slice specifications' : 'Specifications'">
       <template v-for="g in groups" :key="g.column">
-        <Name v-if="box" class="group" :name="g.heading" link @click="$emit('goto', g.column)" />
-        <Specs :specs="g.specs" :mark="box?.name" />
+        <Name v-if="declaration" class="group" :name="g.heading" link @click="$emit('goto', g.column)" />
+        <Specs :specs="g.specs" :mark="declaration?.name" />
       </template>
-    </template>
-  </aside>
+    </SidebarSection>
+  </Inspector>
 </template>

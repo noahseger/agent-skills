@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue"
+import { computed, onMounted, onUnmounted, useTemplateRef, watch } from "vue"
+import { identifiers } from "./identifiers.ts"
 import type { Layout, Selection } from "./layout.ts"
 import Mark from "./Mark.vue"
 
-const props = defineProps<{ layout: Layout; selected: Selection | null }>()
+const props = defineProps<{ layout: Layout; overview: boolean; selected: Selection | null }>()
+const preview = defineModel<number | null>("preview", { required: true })
+const ids = computed(() => identifiers(props.layout))
 const sel = computed(() => (typeof props.selected === "object" ? props.selected : null))
 const selectedColumn = computed(() =>
   sel.value && "column" in sel.value ? sel.value.column : null,
@@ -11,35 +14,51 @@ const selectedColumn = computed(() =>
 const selectedChapter = computed(() =>
   sel.value && "chapter" in sel.value ? sel.value.chapter : null,
 )
+const nav = useTemplateRef("nav")
+function revealSelection() {
+  if (sel.value) nav.value?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" })
+}
+// Overview numbers can wrap earlier titles and move the selected row.
+watch([sel, () => props.overview], revealSelection, { flush: "post" })
+// Opening the reference panel can put the selected slice below the fold.
+const observer = new ResizeObserver(revealSelection)
+onMounted(() => {
+  if (nav.value) observer.observe(nav.value)
+})
+onUnmounted(() => observer.disconnect())
 defineEmits<{ select: [column: number]; chapter: [chapter: number] }>()
 </script>
 
 <template>
-  <nav class="nav" aria-label="Chapters and slices">
-    <template v-for="(chapter, ci) in layout.chapters" :key="chapter.name + ci">
-      <button
-        v-if="chapter.title"
-        type="button"
-        class="chapter"
-        :class="{ selected: ci === selectedChapter }"
-        :aria-current="ci === selectedChapter ? 'true' : undefined"
-        @click="$emit('chapter', ci)"
-      >
-        {{ chapter.title }}
-      </button>
-      <button
-        v-for="col in layout.columns.filter((c) => c.chapter === ci)"
-        :key="col.index"
-        type="button"
-        class="slice"
-        :class="{ selected: col.index === selectedColumn, inside: chapter.title }"
-        :aria-current="col.index === selectedColumn ? 'true' : undefined"
-        @click="$emit('select', col.index)"
-      >
-        {{ col.title }}
-        <span class="said-slot"><Mark :mark="col.note" /></span>
-        <span class="mark-slot"><Mark :mark="col.mark" /></span>
-      </button>
-    </template>
-  </nav>
+  <aside class="nav" aria-label="Navigation and reference">
+    <nav ref="nav" class="chapters panel" aria-label="Chapters and slices">
+      <template v-for="(chapter, ci) in layout.chapters" :key="chapter.name + ci">
+        <button
+          v-if="chapter.title"
+          type="button"
+          class="chapter"
+          :aria-current="ci === selectedChapter ? 'true' : undefined"
+          @click="$emit('chapter', ci)"
+        >
+          <span v-if="overview" class="index">{{ ids.chapters[ci] }}</span>{{ chapter.title }}
+        </button>
+        <button
+          v-for="col in layout.columns.filter((c) => c.chapter === ci)"
+          :key="col.index"
+          type="button"
+          class="slice"
+          :class="{ inside: chapter.title, previewed: preview === col.index }"
+          @pointerenter="preview = col.index" @pointerleave="preview = null"
+          @focus="preview = col.index" @blur="preview = null"
+          :aria-current="col.index === selectedColumn ? 'true' : undefined"
+          @click="$emit('select', col.index)"
+        >
+          <span><span v-if="overview" class="index">{{ ids.slices[col.index] }}</span>{{ col.title }}</span>
+          <span class="said-slot"><Mark :mark="col.note" /></span>
+          <span class="mark-slot"><Mark :mark="col.mark" /></span>
+        </button>
+      </template>
+    </nav>
+    <slot />
+  </aside>
 </template>

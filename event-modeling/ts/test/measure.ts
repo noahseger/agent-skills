@@ -4,12 +4,13 @@ import type { Board } from "../viewer/src/board.ts"
 import { type Font, layout as laid, type Measure } from "../viewer/src/layout.ts"
 
 const CHAR: Record<Font, number> = {
-  title: 6.6,
+  title: 7.2,
+  summary: 6,
+  "summary-small": 5.5,
   table: 5.2,
   note: 5.2,
   lane: 7,
   tag: 7,
-  laneTag: 5,
   chapter: 7,
   slice: 6.5,
   detail: 5.5,

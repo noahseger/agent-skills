@@ -1,1045 +1,482 @@
-/*
- * Design system, kept to what the viewer needs.
- *
- * Colour. Each kind of element has three tokens: a fill, a stroke and an ink
- * for text on the fill. Everything else is ink, muted or faint. Ink and muted
- * pass 4.5:1 on the panel and the page; faint is for lines and marks only,
- * never for text a reader needs.
- *
- * Type. Four sizes: lg for the one title on a page, md for body and card
- * names, sm for labels and fields, xs for tags. Tags are uppercase, tracked,
- * semibold. Field names and values are mono.
- *
- * Space. Multiples of 4px. Corners are 8px on cards and 6px on controls.
- *
- * Interaction. Everything a pointer can use, a keyboard can reach: a visible
- * focus ring, and no motion when the reader asked for none.
- */
-:root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #e4e7eb;
-  --ink: #0f172a;
-  --muted: #526071;
-  --faint: #94a3b8;
-  --accent: #2563eb;
-  --accent-ink: #1e3a8a;
-  --accent-fill: #dbeafe;
-  --danger: #b91c1c;
-  --danger-fill: #fee2e2;
-  --danger-stroke: #ef4444;
-  --danger-ink: #7f1d1d;
-  --warning: #eab308;
-  --question-fill: #fef3c7;
-  --question-stroke: #d97706;
-  --question-ink: #78350f;
+@import "./tokens.css";
+@import "./canvas.css";
 
-  --ui-fill: #ffffff;
-  --ui-stroke: #94a3b8;
-  --ui-ink: #0f172a;
-  --command-fill: #dbeafe;
-  --command-stroke: #3b82f6;
-  --command-ink: #1e3a8a;
-  --event-fill: #ffedd5;
-  --event-stroke: #f97316;
-  --event-ink: #7c2d12;
-  --view-fill: #dcfce7;
-  --view-stroke: #22c55e;
-  --view-ink: #14532d;
-  --automation-fill: #f3e8ff;
-  --automation-stroke: #a855f7;
-  --automation-ink: #581c87;
-  --external-fill: #f1f5f9;
-  --external-stroke: #64748b;
-  --external-ink: #334155;
+* { box-sizing: border-box; }
 
-  --text-lg: 18px;
-  --text-md: 14px;
-  --text-sm: 12px;
-  --text-xs: 10px;
-  --tracking: 0.08em;
-
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --radius: 8px;
-  --radius-sm: 6px;
-
-  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-
-  /* the fonts text is fitted in: layout.ts wraps and cuts by measuring them */
-  --font-title: 600 12.5px var(--sans);
-  --font-table: 600 8.5px var(--sans);
-  --font-note: 9px var(--sans);
-  --note-tracking: 0.02em;
-  /* The status dot's size; a badge's is MARK_R in layout.ts. */
-  --mark-size: 10px;
-  --font-lane: 700 13px var(--sans);
-  --font-chapter: 600 13px var(--sans);
-  --font-slice: 700 12px var(--sans);
-  --font-detail: 10.5px var(--sans);
-  --font-field: 10.5px var(--mono);
-  --font-key: 700 10.5px var(--mono);
-  --font-input: 9.5px var(--sans);
-  --font-button: 600 10px var(--sans);
-  /* tags are also set in capitals and tracked by --tracking */
-  --font-tag: 600 var(--text-xs) var(--sans);
-  --font-laneTag: 600 7px var(--sans);
+html, body, #app {
+  height: 100%;
+  margin: 0;
 }
 
-/* keyboard focus is always visible; motion only for those who want it */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--text-md)/1.5 var(--sans);
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
 }
 
-svg [tabindex]:focus-visible {
-  outline: none;
+h1, h2, h3, h4, dl, dd, p, pre { margin: 0; }
+h1, h2 { font-size: var(--text-lg); letter-spacing: -0.015em; }
+h1, h2, h3, h4, strong, b, .named { font-weight: var(--bold); }
+
+button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-svg [tabindex]:focus-visible > .shape,
-svg .slice-head:focus-visible > path {
-  stroke: var(--accent);
-  stroke-width: 2.5;
-}
+:focus-visible { outline: var(--focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-  }
+  * { transition: none !important; }
 }
 
-/* tags: the small uppercase labels used everywhere */
-.tag,
-.lane-kind,
-.card .key-mark,
-.detail h3,
-.kind,
-.nav .chapter,
-.facts h3,
-.hstep .word {
-  font-size: var(--text-xs);
-  font-weight: 600;
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.control, .chapters button {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--medium);
+}
+
+.control {
+  gap: var(--s1);
+  justify-content: center;
+  flex: none;
+  min-width: var(--control);
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--s5);
+  height: var(--s5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  font: var(--font-key);
+}
+
+.control:hover, .chapters button:is(:hover, .previewed):not([aria-current]) {
+  color: var(--ink);
+  background: var(--inset);
+}
+
+.control[aria-expanded="true"], .theme .control:has(:checked), .nav [aria-current] {
+  color: var(--accent-ink);
+  background: var(--accent-fill);
+}
+
+.kind, .nav .chapter, .sidebar-section > h3, .word, .key-mark, .lane-kind {
+  font: var(--font-tag);
   letter-spacing: var(--tracking);
   text-transform: uppercase;
 }
 
-
-* {
-  box-sizing: border-box;
+.kind, .hcard, .said, .swatch .icon, pre.error {
+  background: var(--fill);
+  border: 1px solid var(--stroke);
+  color: var(--text);
+  border-radius: var(--radius);
 }
 
-html,
-body,
-#app {
-  margin: 0;
-  height: 100%;
-  font-family: var(--sans);
-  color: var(--ink);
-  background: var(--bg);
-  font-size: 14px;
-  -webkit-font-smoothing: antialiased;
-  /* text never overflows: a word wider than its box breaks, and only then */
-  overflow-wrap: break-word;
+.kind {
+  display: inline-block;
+  padding: var(--s1) var(--s2);
+  border: none;
+  white-space: nowrap;
 }
 
-/* Header, then a model that didn't load, then the body takes what is left. */
+.kind.ui { background: var(--inset); }
+
+/* Notes are solid and issues are outlined. */
+.badge-line { flex: none; height: 1lh; }
+.badge { overflow: visible; }
+.badge circle { fill: var(--stroke); }
+.badge.info circle { fill: var(--muted); }
+.badge text { font: var(--font-badge); fill: var(--inverse); }
+.badge path {
+  fill: var(--panel);
+  stroke: var(--stroke);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Shell */
 .app {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100%;
 }
 
-.top {
+.top, .zoom {
+  border-bottom: var(--rule);
   display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 12px 20px;
+  flex: none;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--panel-inset) var(--s4);
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
-}
-
-.top h1 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-/* The path to what is selected; the middle crumbs give way first, each cut with "…". */
-.top .crumbs {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.top .crumbs > :not(.sep) {
-  min-width: 1.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.top .crumbs > :not(.sep):not(:first-child):not(:last-child) {
-  flex-shrink: 100;
-}
-
-.top .crumbs button {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-/* The model's name opens its to-do list, its badge after it as after any name. */
-.top .crumbs button:first-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink);
-}
-
-.top .crumbs button:hover {
-  color: var(--accent);
-}
-
-.top .crumbs .sep {
-  color: var(--faint);
-}
-
-/* One line in the room the path leaves; what doesn't fit ends in "…", whole on hover. */
-.top .description {
-  color: var(--muted);
-  flex: 1 1 0;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The header's right group: every item sits on one centre line, so none needs a nudge. */
-.top .tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 14px;
   color: var(--muted);
   font-size: var(--text-sm);
-  line-height: 16px;
+}
+
+.theme {
+  display: flex;
+  flex: none;
+  background: var(--inset);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.theme .control { position: relative; }
+.theme .control:has(:checked) { box-shadow: inset 0 0 0 1px var(--accent); }
+.theme .control:hover { color: var(--ink); background: var(--accent-fill); }
+.theme input {
+  position: absolute;
+  margin: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme .control:has(:focus-visible) { outline: var(--focus); }
+
+.crumbs, .model-home, .crumbs button, .status, .zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
   white-space: nowrap;
 }
 
-/* The legend and the shortcuts: each a header panel that opens and closes, by click or key. */
-.top .legend {
+.crumbs, .crumbs button, .crumbs > span, .crumbs button > span:first-child, .description {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.crumbs, .crumbs .model-home { overflow: visible; }
+.crumbs .model-home { gap: var(--s1); }
+.crumbs .notes-button {
+  flex: none;
+  justify-content: center;
+  min-width: var(--s6);
+  min-height: var(--s6);
+  border-radius: var(--radius-xs);
+}
+.crumbs .notes-button:hover { background: var(--accent-fill); }
+.crumbs button:first-child, .crumbs > span:last-child { color: var(--ink); }
+.crumbs > button:not(:first-child) { flex-shrink: 4; }
+.crumbs button:hover { color: var(--accent); }
+.crumbs .sep { color: var(--wire); flex: none; }
+.description { flex: 1 1 0; }
+
+.status { margin-left: auto; font-size: var(--text-xs); font-weight: var(--medium); }
+.dot { width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--live); }
+.dot.off { background: var(--wire); }
+.dot.error { background: var(--stroke); }
+
+/* A panel owns the space inside its boundaries, including when its content scrolls. */
+.panel {
+  padding-block: var(--panel-inset);
+  padding-inline: var(--panel-gutter);
+}
+.reference {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  font-weight: 500;
+  flex-direction: column-reverse;
+  flex: none;
+  border-top: var(--rule);
+  /* Leave four rows, a chapter break and clearance for the selected row. */
+  max-height: calc(100% - min(40%, 4 * var(--control) + 2 * var(--chapter-gap)));
 }
-
-/* Open, the legend's items join its flex line beside its label. */
-.top .legend[open]::details-content {
-  display: contents;
-}
-
-/* A toggle reads like a shortcut's key, its key letter underlined; text a click can't select, so no highlight. */
-.top summary,
-.top .keys dt {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.top summary {
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-
-.top summary::-webkit-details-marker {
-  display: none;
-}
-
-/* A legend item: its sign, then its word. */
-.top .legend > span {
+.reference-controls {
   display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: var(--s1);
+  padding: 0 var(--s2) var(--s2);
+}
+.reference-controls:only-child { padding-top: var(--s2); }
+.reference-controls .control { flex: auto; padding-inline: var(--s1); }
+/* The local layers cover each edge only when the list reaches that end. */
+.chapters, .guides {
+  overflow: auto;
+  overscroll-behavior: contain;
+  --edge: color-mix(in srgb, var(--muted) 12%, transparent);
+  background:
+    linear-gradient(var(--panel) 50%, transparent) top / 100% var(--s6) no-repeat local,
+    linear-gradient(transparent, var(--panel) 50%) bottom / 100% var(--s6) no-repeat local,
+    linear-gradient(var(--edge), transparent) top / 100% var(--s3) no-repeat scroll,
+    linear-gradient(transparent, var(--edge)) bottom / 100% var(--s3) no-repeat scroll;
+}
+.guides { position: relative; }
+.guides > .panel + .panel { border-top: var(--rule); }
+/* Section space belongs to the group. The first control includes the heading gap in its hit area. */
+.sidebar-section:not(:first-child) { margin-top: var(--section-gap); }
+.sidebar-section > h3 { color: var(--muted); }
+.sidebar-section > h3 + :not(.connection) { margin-top: var(--heading-gap); }
+.legend .sidebar-section > div {
+  display: grid;
+  grid-template-columns: var(--s5) 1fr;
   align-items: center;
-  gap: 6px;
+  gap: var(--s2);
+  min-height: var(--s5);
 }
-
-.top .swatch::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  border: 1px solid;
+.legend span::first-letter { text-transform: uppercase; }
+.legend .badge { justify-self: center; }
+/* Match the clear space between the smaller badges in their rows. */
+.legend .swatch + .swatch { margin-top: var(--s2); }
+.keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--s2);
+  font-size: var(--text-xs);
 }
-
-.top .swatch.ui::before { background: var(--ui-fill); border-color: var(--ui-stroke); }
-.top .swatch.command::before { background: var(--command-fill); border-color: var(--command-stroke); }
-.top .swatch.event::before { background: var(--event-fill); border-color: var(--event-stroke); }
-.top .swatch.readModel::before { background: var(--view-fill); border-color: var(--view-stroke); }
-.top .swatch.automation::before { background: var(--automation-fill); border-color: var(--automation-stroke); }
-.top .swatch.external::before { background: var(--external-fill); border-color: var(--external-stroke); border-style: dashed; }
-
-/* A navigation row's badges stand in two fixed slots at its right, note then issue, so every row's line up. */
-.nav .said-slot { grid-column: 2; }
-.nav .mark-slot { grid-column: 3; }
-.nav :is(.said-slot, .mark-slot) { display: flex; }
-
-.top .status {
-  display: flex;
+.keys dl {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 8px;
+  row-gap: var(--s1);
 }
-
-.top .dot {
-  width: var(--mark-size);
-  height: var(--mark-size);
-  border-radius: 50%;
-  background: #22c55e;
+.keys dt { display: flex; gap: var(--s1); color: var(--muted); }
+.keys kbd { padding-inline: var(--s1); gap: calc(var(--s1) / 2); }
+.keys kbd .icon { width: 1cap; height: 1cap; stroke-width: 2.5; }
+.swatch .icon {
+  width: var(--s5);
+  height: var(--s5);
+  padding: calc(var(--s1) / 2);
+  border-radius: var(--radius-xs);
 }
+[data-level="overview"] .swatch .icon { background: var(--overview-fill); }
+.hcard.external, .swatch.external .icon { border-style: dashed; }
+.zoom { gap: 0; font-variant-numeric: tabular-nums; }
+.zoom .control:not(:has(.icon)) { min-width: 7ch; }
 
-.top .dot.off {
-  background: var(--faint);
-}
-
-.top .dot.error {
-  background: var(--danger);
+pre.error {
+  grid-area: 2 / 1 / 3 / -1;
+  max-height: 25vh;
+  overflow: auto;
+  padding: var(--panel-inset) var(--s4);
+  font: var(--text-xs)/1.5 var(--mono);
+  white-space: pre-wrap;
 }
 
 .body {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-area: 3 / 1 / 4 / -1;
+  position: relative;
+  display: flex;
   flex: 1;
   min-height: 0;
 }
 
-/* navigation */
-.nav {
-  width: 220px;
+.empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
+.scrim { display: none; }
+.nav, .detail {
+  flex: none;
   overflow: auto;
   background: var(--panel);
-  border-right: 1px solid var(--line);
-  padding: 14px 10px 24px;
-  font-size: 13px;
-}
-
-.nav .chapter {
-  display: block;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  margin: 12px 0 4px;
-  padding: 4px 8px;
-  font-family: inherit;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.nav .chapter:hover {
-  color: var(--accent);
-}
-
-.nav .chapter:first-child {
-  margin-top: 0;
-}
-
-.nav .slice {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 12px 12px;
-  column-gap: 6px;
-  align-items: center;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: 6px;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-/* A chapter's slices indent under its heading, so a column in no chapter after them reads as outside it. */
-.nav .slice.inside {
-  padding-left: 24px;
-}
-
-.nav .slice:hover {
-  background: var(--bg);
-}
-
-.nav .slice.selected,
-.nav .chapter.selected {
-  background: #dbeafe;
-  color: var(--command-ink);
-  font-weight: 600;
-}
-
-.top .keys {
-  position: relative;
-}
-
-.top .keys dl {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 10;
-  margin: 0;
-  padding: 10px 14px;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 12px;
-  white-space: nowrap;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.top .keys dd {
-  margin: 0;
-}
-
-/* A badge: whatever is said about an element, one circle, 12px across (MARK_R), in its note's
-   colour: critical and an error red, a question and a warning amber, info slate. A note's carries its
-   letter in white, bold, on a solid circle; an issue's is a ring. It follows what it marks, 6px after (MARK_GAP); in a page it
-   stands in a box one line tall (`.badge-line`), so it centres on the first line of what it starts. */
-.badge { flex: none; overflow: visible; }
-.badge circle { fill: var(--external-stroke); }
-.badge text { font: 800 8px var(--sans); fill: #ffffff; }
-.badge:is(.error, .critical) circle { fill: var(--danger-stroke); }
-.badge:is(.warning, .question) circle { fill: var(--question-stroke); }
-/* A model issue is a ring, white inside, so it never reads as a note. */
-.badge:is(.error, .warning) circle { fill: #ffffff; stroke-width: 2.5; }
-.badge.error circle { stroke: var(--danger-stroke); }
-.badge.warning circle { stroke: var(--question-stroke); }
-.badge-line { display: inline-flex; align-items: center; flex: none; height: 1lh; }
-/* Centred on the line a badge meets the capitals' middle; text reads on its x-height's, 0.09em lower. */
-.badge-line > .badge { transform: translateY(0.09em); }
-
-.canvas {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  cursor: grab;
-  user-select: none;
-}
-
-.canvas.dragging {
-  cursor: grabbing;
-}
-
-.canvas svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.world {
-  transform-origin: 0 0;
-}
-
-.world.animate {
-  transition: transform 300ms ease;
-}
-
-.page {
-  fill: transparent;
-}
-
-/* The model that didn't load; `pre`, so a rejection's card, also `.error`, keeps its own look. */
-pre.error {
-  margin: 0;
-  padding: 12px 20px;
-  border-bottom: 1px solid #fecaca;
-  background: #fef2f2;
-  color: var(--danger);
-  font-family: var(--mono);
-  font-size: 12px;
-  white-space: pre-wrap;
-}
-
-.empty {
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-
-/* lanes */
-.lane {
-  fill: transparent;
-}
-
-.lane.stream {
-  fill: #fbfbfc;
-}
-
-.lane-line {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.lane-label {
-  font: var(--font-lane);
-  fill: var(--ink);
-}
-
-.lane-kind {
-  fill: var(--muted);
-}
-
-/* A lane's name stands at the viewport's left edge, on its lane's colour, above the cards it passes. */
-.lane-name {
-  --fill: var(--bg);
-  color: var(--ink);
-}
-
-.lane-name.stream {
-  --fill: #fbfbfc;
-}
-
-.lane-name rect {
-  fill: var(--fill);
-}
-
-.world.animate .lane-name {
-  transition: transform 300ms ease;
-}
-
-/* A selected slice fades the lanes it has no card in. */
-.lane.idle {
-  opacity: 0.4;
-}
-
-.lane-name.idle .lane-label,
-.lane-name.idle .lane-kind {
-  opacity: 0.3;
-}
-
-/* chapters are arrows along the time line */
-svg .chapter {
-  --fill: var(--accent);
-  color: #ffffff;
-}
-
-.chapter path {
-  fill: var(--fill);
-}
-
-.chapter text {
-  font: var(--font-chapter);
-  fill: currentColor;
-}
-
-/* slices */
-/* A slice: its outline, drawn above its name's header so nothing cuts it, and the header's fill.
-   At rest neither shows; hovered, the outline is grey; selected, accent, the header accent-filled.
-   Hovering a selected slice keeps its accent and lays the state layer on the header like any hover. */
-.slice-outline {
-  fill: transparent;
-  stroke: transparent;
-  stroke-width: 1.5;
-  pointer-events: none;
-  transition: fill 120ms ease, stroke 120ms ease;
-}
-
-/* Hover shows on the canvas only while the mouse leads: a key press hands the lead to the keyboard
-   (`.keyed`) until the mouse next moves. */
-.app:not(.keyed) .slice-outline.hover:not(.selected) {
-  stroke: #cbd5e1;
-}
-
-.slice-outline.selected {
-  fill: rgb(37 99 235 / 0.04);
-  stroke: var(--accent);
-}
-
-.chapter {
-  cursor: pointer;
-}
-
-/* Hover is a state layer: whatever the pointer is over that a click selects, a card, a note, a chapter or a slice header, lays
-   its own ink over its fill at 8%. Each sets `--fill` and its ink as `color`; one rule for every kind. */
-.app:not(.keyed) :is(.card, .sticky, .chapter, .slice-head):hover > :is(.shape, .paper, rect, path),
-.app:not(.keyed) .slice-head.hover > path {
-  fill: color-mix(in srgb, var(--layer, currentColor) 8%, var(--fill));
-}
-
-/* A slice header lays the ink's layer, as the board's own chrome. */
-.slice-head {
-  --layer: var(--ink);
-}
-
-.slice-head {
-  --fill: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.slice-head.selected {
-  --fill: #dbeafe;
-  color: var(--command-ink);
-}
-
-.slice-head path {
-  fill: var(--fill);
-}
-
-.slice-head text {
-  font: var(--font-slice);
-  fill: currentColor;
-}
-
-/* edges; their arrowheads are defined once, in a drawing of no size */
-.markers {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-.edge {
-  fill: none;
-  stroke: #94a3b8;
-  stroke-width: 1.5;
-  transition: opacity 120ms ease;
-}
-
-.edge.dashed {
-  stroke-dasharray: 4 4;
-}
-
-.edge.dim {
-  opacity: 0.12;
-}
-
-.edge.lit {
-  stroke: var(--accent);
-}
-
-/* cards */
-.card {
-  cursor: pointer;
-  transition: opacity 120ms ease;
-}
-
-.card.dim {
-  opacity: 0.25;
-}
-
-.card .shape {
-  fill: var(--fill);
-  stroke: var(--stroke);
-  stroke-width: 1.25;
-}
-
-.card.selected .shape {
-  stroke-width: 2.5;
-}
-
-.card.lit .shape {
-  stroke: var(--accent);
-}
-
-.card .title {
-  font: var(--font-title);
-  fill: currentColor;
-}
-
-.card .detail {
-  font: var(--font-detail);
-  fill: var(--muted);
-}
-
-.card .field {
-  font: var(--font-field);
-  fill: currentColor;
-}
-
-.card .field.key {
-  font: var(--font-key);
-}
-
-/* a screen's wireframe */
-.card .input rect {
-  fill: #f8fafc;
-  stroke: #cbd5e1;
-}
-
-.card .input text {
-  font: var(--font-input);
-  fill: var(--muted);
-}
-
-.card .button rect {
-  fill: var(--accent);
-}
-
-.card .button text {
-  font: var(--font-button);
-  fill: #ffffff;
-}
-
-.card .table .head {
-  fill: #f1f5f9;
-}
-
-.card .table .col,
-.card .table .more {
-  font: var(--font-table);
-  fill: var(--muted);
-}
-
-.card .table line {
-  stroke: var(--line);
-}
-
-.card .table .cell {
-  fill: #e2e8f0;
-}
-
-.card .link rect {
-  fill: #ffffff;
-  stroke: var(--line);
-}
-
-.card .link text {
-  font-size: 11px;
-  fill: var(--accent);
-}
-
-.app:not(.keyed) .card .link:hover rect {
-  stroke: var(--accent);
-}
-
-/* A note is square paper in its kind's colour, lighter than the card it is about: smaller type.
-   Critical red, a question amber, info neutral. Its line is its kind's stroke token, as a card's is. */
-.sticky { --fill: var(--panel); --stroke: var(--ui-stroke); color: var(--muted); }
-.sticky.critical { --fill: var(--danger-fill); --stroke: var(--danger-stroke); color: var(--danger-ink); }
-.sticky.question { --fill: var(--question-fill); --stroke: var(--question-stroke); color: var(--question-ink); }
-.sticky .paper { fill: var(--fill); stroke: var(--stroke); stroke-width: 1; }
-.sticky > text { font: var(--font-note); letter-spacing: var(--note-tracking); fill: currentColor; }
-
-
-.notes {
-  display: grid;
-  gap: 6px;
-  margin: 10px 0 14px;
-  padding: 0;
-  list-style: none;
-}
-
-/* A note in a panel: its badge first, centred on the first line, then its words, in its kind's box. */
-.said {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--ui-stroke);
-  border-radius: 2px;
-  background: var(--panel);
-  line-height: 1.45;
-}
-.said.critical { background: var(--danger-fill); border-color: var(--danger-stroke); color: var(--danger-ink); }
-.said.question { background: var(--question-fill); border-color: var(--question-stroke); color: var(--question-ink); }
-.said b { font-weight: 600; }
-
-.card.compact .title {
-  font-weight: 500;
-}
-
-.card.ui { --fill: var(--ui-fill); --stroke: var(--ui-stroke); color: var(--ui-ink); }
-.card.command { --fill: var(--command-fill); --stroke: var(--command-stroke); color: var(--command-ink); }
-.card.event { --fill: var(--event-fill); --stroke: var(--event-stroke); color: var(--event-ink); }
-.card.external { --fill: var(--external-fill); --stroke: var(--external-stroke); color: var(--external-ink); }
-.card.readModel { --fill: var(--view-fill); --stroke: var(--view-stroke); color: var(--view-ink); }
-.card.automation { --fill: var(--automation-fill); --stroke: var(--automation-stroke); color: var(--automation-ink); }
-.card.external .shape { stroke-dasharray: 5 3; }
-
-/* A key column is tagged KEY, as a kind is: small caps in the kind's ink. Only a view has keys. */
-.card .key-mark {
-  fill: var(--view-ink);
-}
-
-/* detail panel */
-.detail {
-  width: 360px;
-  overflow: auto;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
-  padding: 18px 20px 32px;
-}
-
-/* The panel's header: the kind tag left and the actions right, then the name on a line of its own. */
-.detail header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.detail header .close {
-  margin-left: auto;
-}
-
-.kind {
-  padding: 3px 7px;
-  border-radius: var(--radius-sm);
-}
-
-.kind.ui,
-.kind.slice { background: #f1f5f9; color: var(--ui-ink); }
-.kind.command { background: var(--command-fill); color: var(--command-ink); }
-.kind.event { background: var(--event-fill); color: var(--event-ink); }
-.kind.external { background: var(--external-fill); color: var(--external-ink); }
-.kind.readModel { background: var(--view-fill); color: var(--view-ink); }
-.kind.automation { background: var(--automation-fill); color: var(--automation-ink); }
-
-/* The kind tag, the name (a link that opens the slice) and close, on one row; a long name wraps. */
-.detail h2 {
-  margin: 0;
-  flex: 1 1 0;
-  min-width: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.detail h2 .link {
-  font-size: inherit;
-}
-
-.detail .close {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 18px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.detail .close:hover {
-  background: var(--bg);
-}
-
-.detail h3 {
-  margin: 20px 0 8px;
-  color: var(--muted);
-}
-
-.detail .note {
-  margin: 0;
-  white-space: pre-line;
-  color: var(--ink);
-  line-height: 1.5;
-}
-
-/* What is wrong or unfinished in the slice, under the element each is about. */
-:is(.messages, .facts) .about {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-:is(.messages, .facts) .about:first-child,
-.facts h3 + .about {
-  padding-top: 0;
-}
-
-:is(.messages, .facts) .element {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.messages .message {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 4px 0 0;
-  line-height: 1.45;
-}
-
-.messages .message b { font-weight: 600; }
-
-.detail table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 13px;
-}
-
-.detail td {
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-}
-
-.detail td.name {
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.detail td.type {
-  padding-left: 12px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.detail td.hint {
-  padding-left: 12px;
-  color: var(--muted);
-  text-align: right;
-  font-size: 12px;
-}
-
-.detail td.hint .said {
-  text-align: left;
-}
-
-/* A list of facts, in the detail and the opened slice alike: names in sans, values in mono, each
-   pair on one baseline. */
-:is(.detail, .facts) dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  align-items: baseline;
-  gap: 6px 14px;
-  font-size: 13px;
-}
-
-:is(.detail, .facts) dt {
-  color: var(--muted);
-}
-
-:is(.detail, .facts) dd {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.facts .messages {
-  margin-bottom: 14px;
-}
-
-.facts h3 {
-  margin: 20px 0 8px;
-  color: var(--muted);
-}
-
-.specs-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-}
-
-.hspec {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: var(--s4) 20px 20px;
-}
-
-.hspec h4 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.hstep {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.hstep .word {
-  color: var(--muted);
-  padding-top: 6px;
-}
-
-.hcards {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.hcard {
-  border: 1px solid;
-  border-radius: var(--radius);
-  padding: var(--s2) var(--s3);
   font-size: var(--text-sm);
 }
 
-/* An element's name: words, bold, in its kind's ink; one that goes somewhere is a link, the same everywhere. */
-.named { font-family: var(--sans); font-weight: 600; }
-.named.link { border: 0; background: none; padding: 0; font-size: inherit; color: var(--accent); text-align: left; cursor: pointer; }
-.named.link:hover { text-decoration: underline; }
-.named.link + .named.link { margin-left: 10px; }
-.detail .named.group { display: block; margin: 12px 0 6px; }
-.named.ui { color: var(--ui-ink); }
-.named.command { color: var(--command-ink); }
-.named.event { color: var(--event-ink); }
-.named.external { color: var(--external-ink); }
-.named.readModel { color: var(--view-ink); }
-.named.automation { color: var(--automation-ink); }
-.named.error { color: var(--danger-ink); }
-
-.hcard .hname {
-  font-weight: 600;
-  margin-bottom: 2px;
+.nav {
+  --chapter-gap: var(--s2);
+  display: flex;
+  flex-direction: column;
+  width: min(232px, 100%);
+  border-right: var(--rule);
 }
 
-.hcard .hline {
+.chapters {
+  flex: 1;
+  scroll-padding-block: var(--panel-inset);
+  mask-image: linear-gradient(black calc(100% - var(--panel-inset)), transparent);
+  padding-inline: calc(var(--panel-gutter) - var(--s2));
+}
+.chapters button { width: 100%; }
+.nav .chapter { margin-top: var(--chapter-gap); }
+.nav .chapter:first-child { margin-top: 0; }
+.index { font-family: var(--mono); color: var(--accent); }
+.nav .slice {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0 6px;
-  font-family: var(--mono);
-  font-size: 11px;
+  grid-template-columns: minmax(0, 1fr) var(--s3) var(--s3);
 }
 
-.hcard .hline .k::after {
-  content: " =";
+.nav .slice:not([aria-current]) { color: var(--ink); }
+.nav .slice .index { flex: none; min-width: 3ch; padding-right: 1ch; white-space: nowrap; }
+.nav .slice:has(.index) > span:first-child { display: flex; }
+.nav .inside:has(.index) { padding-left: var(--s2); }
+.nav .inside { padding-left: var(--control); }
+.nav [aria-current] { font-weight: var(--bold); }
+.nav .said-slot, .nav .mark-slot { display: flex; }
+
+/* Inspector */
+@media (prefers-reduced-motion: no-preference) {
+  .detail { animation: show-inspector var(--inspector-enter); }
+  @keyframes show-inspector {
+    from { opacity: 0; transform: translateX(var(--s5)); }
+    to { opacity: 1; transform: none; }
+  }
+}
+.detail {
+  width: clamp(340px, 27vw, 420px);
+  border-left: var(--rule);
 }
 
-.hcard .hline .v {
+.detail header, .element, .message, .connection {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.detail header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: var(--rule);
+}
+
+.detail h2 { flex: 1; }
+.connection {
+  width: 100%;
+  min-height: var(--control);
+  padding-block: var(--s1);
+}
+.connection .icon { margin-left: auto; color: var(--muted); flex: none; }
+.connection:is(:hover, :focus-visible) {
+  background: var(--accent-fill);
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 var(--s1) var(--accent-fill);
+}
+.connection:is(:hover, :focus-visible) .named { color: var(--accent); text-decoration: underline; }
+h3 + .connection {
+  padding-block: var(--heading-gap) max(var(--s1), var(--control) - var(--s5) - var(--heading-gap));
+}
+.connection:focus-visible { outline-offset: -2px; }
+.about { padding-block: var(--s2); border-bottom: var(--rule); }
+.message { align-items: flex-start; }
+.about > * + .message { margin-top: var(--s1); }
+h3 + .messages .about:first-child { padding-top: 0; }
+.named { font-family: var(--sans); color: var(--text, var(--ink)); }
+.named.link { color: var(--accent); }
+.named.link:hover { text-decoration: underline; }
+.named.group { display: block; margin: var(--s3) 0 var(--s2); }
+.todo { margin-top: var(--s4); }
+.todo h4 { font-size: var(--text-md); }
+
+.detail table, .detail dd, .hline { font: var(--text-xs)/1.5 var(--mono); }
+.detail table { border-collapse: collapse; width: 100%; }
+.detail td {
+  padding: var(--s2) 0;
+  border-bottom: var(--rule);
+  vertical-align: top;
+}
+
+.detail tr:first-child td { padding-top: 0; }
+.detail td.name { padding-left: calc(var(--depth) * var(--s4)); }
+.detail td + td { color: var(--muted); padding-left: var(--s2); }
+.hint { text-align: right; }
+.annotation { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
+.annotation .link { display: block; margin-bottom: var(--s1); }
+.said { text-align: left; padding: var(--s2); font-family: var(--sans); }
+.detail dl {
+  display: grid;
+  grid-template-columns: fit-content(55%) 1fr;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+}
+
+.detail dt, .word, .origin { color: var(--muted); }
+.specs-grid { display: grid; gap: var(--s4); }
+.hspec { padding-block: var(--s1) var(--s3); }
+.hspec + .hspec { border-top: var(--rule); padding-top: var(--section-gap); }
+.hspec h4 { font-size: var(--text-lg); }
+.hstep {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+.hstep .word { min-width: 6ch; }
+.hcards { display: grid; gap: var(--s2); }
+.hcard { padding: var(--s2) var(--s3); }
+.hcard:not(.error, .outcome) { border-color: color-mix(in srgb, var(--stroke) 24%, transparent); }
+.hcard.mark { outline: var(--focus); outline-offset: 1px; }
+.outcome { --fill: var(--panel); --stroke: var(--line); --text: var(--ink); }
+.named + .hline { margin-top: var(--s1); }
+.hline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s2);
+  padding-inline-start: var(--s3);
+}
+.hline .k { margin-inline-start: calc(-1 * var(--s3)); color: var(--muted); }
+.hline .k::after { content: "\a0="; }
+/* Reserve up to a shortened UUID. Shorter values need only their actual width. */
+.hline .v {
+  flex: 1 1 8ch;
   min-width: 0;
-  overflow-wrap: anywhere;
+  max-width: max-content;
+  color: var(--ink);
+}
+.hline .v span { display: block; white-space: pre-wrap; }
+.hline .v .prose { font-family: var(--sans); font-weight: var(--medium); }
+
+@media (max-width: 960px) {
+  .nav, .scrim { position: absolute; inset: 0; z-index: 1; }
+  .scrim { display: block; background: var(--scrim); }
+  .description, .control kbd { display: none; }
+  .zoom {
+    grid-area: 4 / 1 / 5 / -1;
+    justify-content: center;
+    border-bottom: none;
+    border-top: var(--rule);
+    padding: var(--s2);
+  }
 }
 
-.hcard .hline .v span {
-  display: block;
-  white-space: pre-wrap;
+@media (max-width: 720px) {
+  .top { gap: var(--s2); padding: var(--s2); }
+  .crumbs { font-size: var(--text-md); }
+  .crumbs .model-home { flex-shrink: 4; }
+  .status-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app { --control: 40px; }
+  .crumbs > :not(:first-child, :last-child, :nth-last-child(2)) { display: none; }
+  .app:has(.detail) .crumbs > :not(:first-child) { display: none; }
+  .body { flex-direction: column; }
+  .detail {
+    width: 100%;
+    max-height: 45%;
+    border-left: none;
+    border-top: var(--rule);
+    --panel-gutter: var(--s3);
+  }
 }
-
-.hcard.command { background: var(--command-fill); border-color: var(--command-stroke); color: var(--command-ink); }
-.hcard.event { background: var(--event-fill); border-color: var(--event-stroke); color: var(--event-ink); }
-.hcard.external { background: var(--external-fill); border-color: var(--external-stroke); color: var(--external-ink); }
-.hcard.readModel { background: var(--view-fill); border-color: var(--view-stroke); color: var(--view-ink); }
-.hcard.automation { background: var(--automation-fill); border-color: var(--automation-stroke); color: var(--automation-ink); }
-.hcard.ui { background: var(--ui-fill); border-color: var(--ui-stroke); color: var(--ui-ink); }
-.hcard.error { background: var(--danger-fill); border-color: var(--danger-stroke); color: var(--danger-ink); }
-
-/* The selected element's cards in the detail's specifications. */
-.hcard.mark { box-shadow: 0 0 0 2px var(--accent); }
-
-/* A described outcome: an example's box with no name, neutral and solid (dashed is external). */
-.hcard.outcome { background: var(--bg); border-color: var(--line); color: var(--ink); }
-
-.hcard .hsaid {
-  font-size: 12px;
-}
-
-/* The model's to-do list: each slice with something left, by name, a link to it, then its messages. */
-.detail .todo { margin-top: 14px; }
-.detail .todo h3 { margin: 0 0 6px; text-transform: none; letter-spacing: 0; font-size: var(--text-md); }

@@ -232,10 +232,28 @@ test("a state view slice: events in, its view, a screen out", () => {
     "a view's screen asks for the context",
   )
   const drawn = read(feed).chapters[0]?.slices[1]
+  assert.deepEqual(drawn?.context, [{ name: "orderId", type: "string" }])
   assert.deepEqual(
     [drawn?.actor, drawn?.ui, drawn?.trigger?.length, drawn?.read_models?.length],
     ["clerk", "Shop/ListUnpaid", 3, 1],
     "drawn as one column: the events feed the view, the clerk's screen shows it",
+  )
+})
+
+test("a shared screen keeps each slice's own query types", () => {
+  const screen = view?.screens[0]
+  assert.ok(view && screen)
+  const fields = { type: "object", properties: { orderId: { type: "integer" } } }
+  const other = { ...view, id: "other", screens: [{ ...screen, fields }] }
+  const empty = { ...view, id: "empty", screens: [{ ...screen, fields: {} }] }
+  const board = read({ name: "Shop", model: { slices: [view, other, empty] } })
+  assert.deepEqual(
+    board.chapters[0]?.slices.map((s) => s.context),
+    [
+      [{ name: "orderId", type: "string" }],
+      [{ name: "orderId", type: "integer", optional: true }],
+      undefined,
+    ],
   )
 })
 

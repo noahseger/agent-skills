@@ -349,8 +349,14 @@ function sliceOf(
   const events = view ? [] : slice.events.map((f) => element(f.decl))
   const heardEvents = view ? slice.events.map((f) => element(f.decl)) : []
   const triggerEl = trigger && element(trigger)
-  const reads = [...new Set(slice.reads.map((q) => q.decl))].map((r) => element(r))
-  const pollsEl = polls && element(polls)
+  // A view can be polled, queried before issuing the command, and read again by its handler.
+  // Export one element with one dependency per consumer.
+  const reads = new Map<DeclData, SpecElement>()
+  const read = (decl: DeclData, consumer: SpecElement | undefined) => {
+    const view = reads.get(decl) ?? element(decl)
+    reads.set(decl, view)
+    if (!view.dependencies.some((d) => d.id === consumer?.id)) link(view, consumer)
+  }
   const viewEl = view && element(view, endpoint)
   // A state view's events each fill the view; a state change's steps each fill their own element.
   const steps = [...(command ? [command] : []), ...slice.events].flatMap(
@@ -385,10 +391,11 @@ function sliceOf(
       : undefined
 
   link(triggerEl, processor)
-  link(pollsEl, processor)
+  if (polls) read(polls, processor)
   link(processor, commandEl)
   link(screen, commandEl)
-  for (const r of reads) link(r, commandEl)
+  for (const [i, query] of slice.reads.entries())
+    read(query.decl, i < (slice.beforeCommand ?? slice.reads.length) ? processor : commandEl)
   for (const e of events) link(commandEl, e)
   // An event of ours that keeps a field of an external event the call got back is drawn from it.
   slice.events.forEach((keeps, k) => {
@@ -410,7 +417,7 @@ function sliceOf(
     sliceType,
     commands: commandEl ? [commandEl] : [],
     events: [...(triggerEl ? [triggerEl] : []), ...heardEvents, ...events],
-    readmodels: [...(pollsEl ? [pollsEl] : []), ...(viewEl ? [viewEl] : []), ...reads],
+    readmodels: [...(viewEl ? [viewEl] : []), ...reads.values()],
     screens: screen ? [screen] : [],
     processors: processor ? [processor] : [],
     tables: [],

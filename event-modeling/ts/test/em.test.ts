@@ -347,7 +347,22 @@ test("view serves the app, the model, and a change feed", async () => {
     const { url } = server
     const page = await fetch(`${url}/`)
     assert.equal(page.status, 200)
-    assert.match(await page.text(), /<div id="app">/)
+    const html = await page.text()
+    assert.match(html, /<div id="app">/)
+
+    const style = html.match(/href="([^"]+\.css)"/)?.[1]
+    assert.ok(style)
+    const css = await (await fetch(new URL(style, url))).text()
+    const fonts = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)]
+    assert.equal(fonts.length, 3)
+    for (const [, path] of fonts) {
+      assert.ok(path)
+      const font = new URL(path, url)
+      assert.equal(font.origin, new URL(url).origin)
+      const response = await fetch(font)
+      assert.equal(response.headers.get("content-type"), "font/woff2")
+      assert.equal(Buffer.from(await response.arrayBuffer()).toString("ascii", 0, 4), "wOF2")
+    }
 
     const model = await fetch(`${url}/model.json`)
     assert.equal(model.status, 200)
@@ -740,6 +755,10 @@ test("export writes one self-contained page carrying the model", () => {
     assert.match(html, /<script type="application\/json" id="model">/)
     assert.match(html, /<script type="module">/)
     assert.match(html, /<style>/)
+    assert.match(html, /Cabin Project Authors/)
+    assert.match(html, /Space Mono Project Authors/)
+    assert.equal(html.match(/data:font\/woff2;base64,/g)?.length, 3)
+    assert.doesNotMatch(html, /url\([^)]*\.woff2/)
     assert.doesNotMatch(html, /src="\/assets|href="\/assets/, "nothing is fetched")
     assert.ok(!existsSync(join(out, "assets")))
   } finally {

@@ -1,0 +1,138 @@
+@font-face {
+  font-family: "Cabin";
+  font-weight: 400 700;
+  src: url("@fontsource-variable/cabin/files/cabin-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 400;
+  src: url("@fontsource/space-mono/files/space-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 700;
+  src: url("@fontsource/space-mono/files/space-mono-latin-700-normal.woff2") format("woff2");
+}
+
+/* Keep overrides in CSS so the build also switches the fallback for light-dark(). */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7fa, #101217);
+  --panel: light-dark(#ffffff, #191c23);
+  --inset: light-dark(#eef1f6, #252933);
+  --line: light-dark(#dce1ea, #333845);
+  --border: light-dark(#b3bdcd, #525d70);
+  --wire: light-dark(#77849f, #8593ab);
+  --wire-muted: light-dark(#7b889f, #667286);
+  --ink: light-dark(#1b2234, #edf0f8);
+  --muted: light-dark(#56637a, #acb7cb);
+  --accent: light-dark(#5146cc, #b4acff);
+  --accent-fill: light-dark(#ebeaff, #34305b);
+  --accent-ink: light-dark(#4138ad, #d5d1ff);
+  --inverse: light-dark(#ffffff, #101217);
+  --live: light-dark(#128257, #53dca3);
+  --shadow: 0 4px 16px light-dark(#16295214, #0004);
+  --scrim: light-dark(#16295233, #0006);
+  --grid: color-mix(in srgb, var(--border) 38%, transparent);
+  --stream-tint: 50%;
+  /* Match the stream tint behind pinned labels while masking passing arrows. */
+  --stream-backing: color-mix(in srgb, var(--panel) var(--stream-tint), var(--bg));
+
+  --sans: "Cabin", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Space Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-lg: 16px;
+  --text-md: 14px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --text-label: 11px;
+  --text-micro: 10px;
+  --tracking: 0.08em;
+  --medium: 500;
+  --bold: 600;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --panel-inset: var(--s3);
+  --panel-gutter: var(--s5);
+  --section-gap: var(--s4);
+  --heading-gap: var(--s2);
+  --radius-xs: 4px;
+  --radius: 8px;
+  --control: 32px;
+  --rule: 1px solid var(--line);
+  --focus: 2px solid var(--accent);
+  --fast: 120ms ease;
+  --selection-fill: color-mix(in srgb, var(--accent) 4%, transparent);
+  --selection-stroke: color-mix(in srgb, var(--accent) 78%, var(--bg));
+  --inspector-enter: 250ms cubic-bezier(.2,.8,.2,1);
+
+  /* measure.ts uses the same fonts as the SVG to fit text to the layout. */
+  --font-summary: var(--bold) var(--text-label) var(--sans);
+  --font-summary-small: var(--bold) var(--text-micro) var(--sans);
+  --font-title: 650 var(--text-md) var(--sans);
+  --font-table: var(--bold) var(--text-label) var(--sans);
+  --font-note: var(--text-label) var(--sans);
+  --note-tracking: 0.02em;
+  --font-lane: 700 var(--text-sm) var(--sans);
+  --font-chapter: var(--bold) var(--text-md) var(--sans);
+  --font-slice: 700 var(--text-xs) var(--sans);
+  --font-detail: var(--text-label) var(--sans);
+  --font-field: var(--text-xs) var(--mono);
+  --font-key: 700 var(--text-xs) var(--mono);
+  --font-input: var(--text-label) var(--sans);
+  --font-button: var(--bold) var(--text-label) var(--sans);
+  --font-tag: var(--bold) var(--text-label) var(--sans);
+  --font-badge: 800 8px var(--sans);
+}
+
+/* Define a kind once. SVG, swatches, tags, names and examples consume these roles. */
+.ui {
+  --fill: var(--panel);
+  --stroke: var(--wire);
+  --text: var(--ink);
+}
+.command {
+  --fill: light-dark(#e0eeff, #172f50);
+  --stroke: light-dark(#4984d4, #5b9bf4);
+  --text: light-dark(#15478c, #bddcff);
+}
+.event {
+  --fill: light-dark(#ffead8, #41291d);
+  --stroke: light-dark(#c87128, #e99150);
+  --text: light-dark(#8e390d, #ffca98);
+}
+.readModel {
+  --fill: light-dark(#daf6ea, #12382f);
+  --stroke: light-dark(#29936e, #47bd96);
+  --text: light-dark(#075e46, #9deaca);
+}
+.automation {
+  --fill: light-dark(#fce5f6, #43203e);
+  --stroke: light-dark(#c05aa7, #ed88d2);
+  --text: light-dark(#842266, #ffbbe8);
+}
+.external, .info, .kind.slice, .kind.model {
+  --fill: var(--inset);
+  --stroke: var(--wire);
+  --text: var(--muted);
+}
+.error, .critical {
+  --fill: light-dark(#ffebec, #461f2b);
+  --stroke: light-dark(#cb354c, #ff8392);
+  --text: light-dark(#9d2036, #ffb8c1);
+}
+.warning, .question {
+  --fill: light-dark(#fff3ca, #423214);
+  --stroke: light-dark(#a86004, #f6be52);
+  --text: light-dark(#774505, #ffdc97);
+}
+
+/* Tiny cards need a stronger tint. Keep the key in step with the canvas. */
+[data-level="overview"] :is(.card, .swatch) {
+  --overview-fill: color-mix(in srgb, var(--stroke) 38%, var(--fill));
+}

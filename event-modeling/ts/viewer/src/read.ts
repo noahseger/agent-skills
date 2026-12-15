@@ -119,13 +119,19 @@ function parts(s: SpecSlice) {
     ? (events.find((e) => points(e, "AUTOMATION")) ??
       (s.sliceType === "TRANSLATION" ? events.find(external) : undefined))
     : undefined
-  const polled = automated ? readmodels.find((r) => points(r, "AUTOMATION")) : undefined
+  // With no triggering event the first view feeding the processor starts the slice.
+  const polled = automated && !trigger ? readmodels.find((r) => points(r, "AUTOMATION")) : undefined
   const view = s.sliceType === "STATE_VIEW"
   const heard = view ? events : trigger ? [trigger] : []
   const recorded = view ? [] : events.filter((e) => e !== trigger)
   const projection = view && events.length > 0 ? readmodels[0] : undefined
   const shows = view ? readmodels : []
-  const reads = view ? [] : readmodels.filter((r) => r !== polled)
+  const reads = view
+    ? []
+    : readmodels.map((r) => {
+        const processor = automated && points(r, "AUTOMATION")
+        return { name: r.title, processor, command: !processor || points(r, "COMMAND") }
+      })
   return { command, trigger, polled, heard, recorded, projection, shows, reads }
 }
 
@@ -272,7 +278,7 @@ export function read(written: Feed): Board {
       el.description === undefined ? [] : [{ text: el.description, kind: "info" }]
     const own = [...described, ...said(el.comments)]
     if (own.length > 0) notes[el.title] = own
-    if (names(el).length > 0) fields[el.title] = fieldsOf(row(el))
+    if (el.type !== "SCREEN" && names(el).length > 0) fields[el.title] = fieldsOf(row(el))
   }
 
   const boardSlice = (s: SpecSlice): BoardSlice => {
@@ -304,6 +310,7 @@ export function read(written: Feed): Board {
     const laneOf = [...recorded, ...heard].find((e) => !external(e) && e.aggregate !== undefined)
     const out: BoardSlice = {
       id: s.id,
+      sliceType: s.sliceType,
       name: s.title,
       actor,
       aggregate: laneOf?.aggregate !== undefined ? slug(laneOf.aggregate) : fallback,
@@ -331,9 +338,12 @@ export function read(written: Feed): Board {
       return { actor: system(systemOf(e)), event: element(e), ...(kept.length > 0 && { kept }) }
     })
     if (calls.length > 0) out.calls = calls
-    if (reads.length > 0) out.reads = reads.map((r) => r.title)
+    if (reads.length > 0) out.reads = reads
     if (shows.length > 0) out.read_models = shows.map(element)
-    if (shows.length > 0 && screen && names(screen).length > 0) out.context = names(screen)
+    if (shows.length > 0 && screen) {
+      const inputs = fieldsOf(row(screen))
+      if (inputs.length) out.context = inputs
+    }
     if (polled) out.polls = polled.title
     const own = said(s.comments)
     if (own.length > 0) out.notes = own

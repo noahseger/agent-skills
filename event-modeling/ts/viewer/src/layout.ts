@@ -1,6 +1,7 @@
 // Lays out the eventmodeling.org canvas from the board `read.ts` makes. Pure, so it
 // is tested without a browser: text is measured by the function it is given.
 
+import type { SliceType } from "../../src/spec.ts"
 import {
   inputNames,
   type Message,
@@ -24,16 +25,17 @@ export function source(s: Source): string {
 export type Kind = "ui" | "external" | "command" | "event" | "readModel" | "automation"
 export type Pt = [number, number]
 /**
- * The fonts text is fitted in, each a `--font-*` token in `style.css`; a tag is set in capitals,
+ * The fonts text is fitted in, each a `--font-*` token in `tokens.css`; a tag is set in capitals,
  * tracked by `--tracking`.
  */
 export type Font =
   | "title"
+  | "summary"
+  | "summary-small"
   | "table"
   | "note"
   | "lane"
   | "tag"
-  | "laneTag"
   | "chapter"
   | "slice"
   | "detail"
@@ -53,7 +55,21 @@ export const KIND: Record<Kind, string> = {
   command: "command",
   event: "event",
   readModel: "view",
-  automation: "automation",
+  automation: "processor",
+}
+
+const PATTERN: Record<SliceType, string> = {
+  STATE_CHANGE: "state change",
+  STATE_VIEW: "state view",
+  AUTOMATION: "automation",
+  TRANSLATION: "translation",
+}
+
+/** Keep an element's role distinct from the pattern of its enclosing slice. */
+export function inspectorLabel(kind: Kind | "slice" | "model", sliceType?: SliceType): string {
+  if (kind === "slice")
+    return sliceType && Object.hasOwn(PATTERN, sliceType) ? PATTERN[sliceType] : "slice"
+  return kind === "model" ? kind : KIND[kind]
 }
 
 export interface Box {
@@ -69,6 +85,8 @@ export interface Box {
   list?: true
   /** A second line under the name: the service that handles a command or serves a view. */
   detail?: string
+  /** How tall the summary can grow while keeping its center and clearing adjacent arrows. */
+  summaryHeight?: number
   /** Name only: a reference to a view, or a later appearance of an element. */
   compact?: boolean
   /** The first appearance of this element, when this card is a later one. */
@@ -99,7 +117,21 @@ export interface Link {
   dashed: boolean
 }
 
+/** The same connection, read from either end. */
+const RELATION = {
+  trigger: ["Triggers", "Triggered by"],
+  poll: ["Polled by", "Polls"],
+  issue: ["Issues", "Issued by"],
+  query: ["Queried by", "Queries"],
+  record: ["Records", "Recorded by"],
+  project: ["Updates", "Updated by"],
+  display: ["Shown on", "Shows"],
+  response: ["Receives", "Received by"],
+  keep: ["Supplies data to", "Uses data from"],
+} as const
+
 export interface Edge extends Link {
+  relation: keyof typeof RELATION
   /** The route, corner by corner. */
   points: Pt[]
 }
@@ -130,6 +162,8 @@ export interface Column {
   messages: Message[]
   mark?: Mark
   x: number
+  /** Cards set the heading's centre. A side rail widens only the enclosing slice. */
+  cardsW: number
   w: number
 }
 
@@ -177,7 +211,7 @@ export interface Spec {
 export interface Layout {
   width: number
   height: number
-  /** Where the slice names go, under the chapter arrows. */
+  /** Where the slice names go, under the chapter headings. */
   nameY: number
   chapters: Chapter[]
   columns: Column[]
@@ -189,41 +223,59 @@ export interface Layout {
   model: { messages: Message[]; mark?: Mark }
 }
 
-export const COL_W = 220
 export const CARD_W = 168
 export const REF_W = 96
 export const LABEL_W = 156
+export const LANE_FADE = 16
 export const HEADER_H = 56
-export const ARROW_H = 30
+export const CHAPTER_H = 30
+export const BAND_GAP = 12
 export const NAME_H = 30
 export const CHAPTER_GAP = 24
 export const LANE_PAD = 16
 export const STACK_GAP = 12
 export const SLOT_GAP = 32
-export const TITLE_H = 30
-export const TITLE_LINE = 15
-export const FIELD_H = 15
-export const COMPACT_H = 34
-export const CHANNEL_PAD = 10
-export const CHANNEL_STEP = 7
+export const TITLE_LINE = 17
+export const SUMMARY_LINE = 12
+export const FIELD_H = 17
+export const FIELD_INSET = 6
+// Centre the 8px capitals on each row, using the same baseline as the KEY badge.
+export const FIELD_BASELINE = FIELD_H / 2 + 4
+export const ARROWHEAD = 10
+// Leave one arrowhead of space between tips. Use the same spacing beside slice and lane boundaries.
+export const LINE_SPACING = 2 * ARROWHEAD
+export const CHANNEL_PAD = 12
+const TURN_CLEARANCE = LANE_PAD + CHANNEL_PAD
+export const SLICE_INSET = CHANNEL_PAD / 2
 export const CORNER = 12
-export const FAN = 8
+export const FAN = CHANNEL_PAD
+const DETOUR = 16
+const PAD_X = SLICE_INSET + LINE_SPACING + DETOUR
+export const COL_W = CARD_W + 2 * PAD_X
 export const INPUT_H = 22
 export const BUTTON_H = 28
 export const TABLE_H = 52
-export const TABLE_PAD = 12
-export const TABLE_MORE_W = 26
+export const TABLE_PAD = 10
 export const STICKY_LINES = 3
-export const STICKY_LINE = 11
-/** A card's and a note's inner padding: its text stands this far from its edge. */
+export const STICKY_LINE = 14
+/** Clear inset for text inside cards. */
 export const PAD = 12
+export const ICON_SIZE = 16
+const ICON_GAP = 6
+export const TITLE_X = PAD + ICON_SIZE + ICON_GAP
+// Mirror the leading icon's inset. Leave a full icon gap between the title and button.
+export const LINK_SIZE = 24
+export const LINK_SPACE = (LINK_SIZE + ICON_SIZE) / 2 + ICON_GAP
+const COMPACT_H = PAD * 2 + ICON_SIZE
+const TITLE_H = COMPACT_H - 4
+export const SUMMARY_PAD = 4
+const SUMMARY = { font: "summary", line: SUMMARY_LINE, pad: SUMMARY_PAD } as const
+const SMALL = { font: "summary-small", line: 11, pad: 3 } as const
 /** A note's inner padding: lighter than a card's, as the note is. */
 export const NOTE_PAD = 8
 export const STICKY_GAP = 6
 export const NOTE_W = 128
 export const NOTE_GAP = 12
-
-const PAD_X = (COL_W - CARD_W) / 2
 
 export interface Element {
   name: string
@@ -312,6 +364,12 @@ const UUID = /\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b
 
 /** A value as shown: each UUID in it cut to its first group, which tells one from another. */
 export const shortIds = (value: string): string => value.replace(UUID, "$1")
+
+/** Clauses carry display strings. Keep IDs and notation monospaced, including alphabetic IDs. */
+export function proseValue(field: string, value: string): boolean {
+  if (/(?:^id|Id|ID|_id)$/.test(field) || /^(?:true|false|null)$/.test(value)) return false
+  return /^[\p{L}\p{M}][\p{L}\p{M} '’.,!?…]*$/u.test(value)
+}
 
 /**
  * Wraps to lines no wider than `room` as `width` measures them, breaking at spaces, and inside a word
@@ -419,7 +477,8 @@ export function fitColumns(
   const table = (s: string) => measure(s, "table")
   let x = 0
   for (let i = 0; i < names.length; i++) {
-    const limit = i < names.length - 1 ? width - TABLE_MORE_W : width
+    const remaining = names.length - i - 1
+    const limit = remaining ? width - table(`+${remaining}`) - TABLE_PAD / 2 : width
     const name = names[i] ?? ""
     const w =
       columns.length > 0 ? table(name) + TABLE_PAD : Math.min(table(name) + TABLE_PAD, limit)
@@ -430,41 +489,39 @@ export function fitColumns(
   return { columns, more: names.length - columns.length }
 }
 
-/** A mark follows what it marks: `MARK_GAP` after its end, centred on its first line (`baseline`). */
 export const MARK_R = 6
-export const MARK_GAP = 6
-/** Where a note's text starts: after its badge, as in a panel. */
-export const NOTE_TEXT_X = 8 + 2 * 6 + 6
-/** A badge after text of `size`: centred on its x-height's middle, 0.27 of the size above the baseline. */
-export const markAt = (end: number, baseline: number, size: number): Pt => [
-  end + MARK_GAP + MARK_R,
-  baseline - 0.27 * size,
-]
+export const NOTE_TEXT_X = NOTE_PAD + 2 * MARK_R + ICON_GAP
 
-/** A card's title in the lines that fit `w`, less the room a link back to its first card takes. */
+/** Wrap every line between the leading icon and any trailing link or issue badge. */
 export function titled(
   el: Pick<Element, "name" | "list">,
   w: number,
   linked: boolean,
   measure: Measure,
+  marked = false,
 ): string[] {
-  const room = w - 2 * PAD - (linked ? 26 : 0)
+  const room = w - TITLE_X - PAD - (linked ? LINK_SPACE : 0) - (marked ? 2 * MARK_R + ICON_GAP : 0)
   return wrap(`${words(el.name)}${el.list ? "[]" : ""}`, room, (s) => measure(s, "title"))
 }
 
+export const FIRST_CARD_LABEL = "Go to first occurrence"
+
+/** Identify the target even when a screen reader lists links outside their cards. */
+export const firstCardLabel = (box: Pick<Box, "name" | "kind">) =>
+  `${FIRST_CARD_LABEL} of ${words(box.name)} (${KIND[box.kind]})`
+
 /** The card an element is drawn in full on, where a link to it goes. */
-export const firstCard = (layout: Pick<Layout, "boxes">, name: string) =>
-  layout.boxes.find((b) => b.name === name && !b.compact)
+export const firstCard = (layout: Pick<Layout, "boxes">, box: Box) =>
+  layout.boxes.find((b) => b.kind === box.kind && b.name === box.name && !b.compact)
 
 /** How far a card's title reaches below one line's. */
 export const titleDrop = (box: Pick<Box, "title">) => (box.title.length - 1) * TITLE_LINE
 
 /** Where each line a card draws stands, from the card's top, and the height that holds them all. */
 export interface Face {
-  /** The title's first baseline. */
-  title: number
   /** The service line's baseline. */
   detail?: number
+  divider?: number
   /** Each field and its baseline. */
   fields: { text: string; y: number }[]
   /** A screen's wireframe: each input and its top, its button's top, its table's. */
@@ -476,8 +533,7 @@ export interface Face {
 
 /**
  * Every line a card draws, and how tall it is to hold them: its title's lines, the service line, then
- * its fields or its screen's wireframe. A name-only card draws its title alone, centred, and no service
- * line. `Card.vue` draws by this and every card is sized by it, so no line goes uncounted.
+ * its fields or its screen's wireframe. The renderer uses the same measurements as the layout.
  */
 export function face(
   box: Pick<
@@ -490,19 +546,22 @@ export function face(
   const detail = box.compact ? undefined : box.detail
   const fields = box.compact || ui ? [] : box.fields
   if (!ui && fields.length === 0 && detail === undefined) {
-    const h = (box.compact ? COMPACT_H : TITLE_H + 6) + drop
-    return { title: (h - drop) / 2 + 4.5, fields: [], inputs: [], h }
+    return { fields: [], inputs: [], h: COMPACT_H + drop }
   }
   const top = TITLE_H + drop
   const body = top + (detail === undefined ? 0 : 14)
-  const lines = { title: 20, ...(detail !== undefined && { detail: top + 4 }) }
+  const lines = detail === undefined ? {} : { detail: top + 4 }
   if (!ui) {
-    const at = fields.map((text, i) => ({ text, y: body + 6 + i * FIELD_H }))
+    const at = fields.map((text, i) => ({
+      text,
+      y: body + FIELD_INSET + FIELD_BASELINE + i * FIELD_H,
+    }))
     return {
       ...lines,
+      ...(fields.length ? { divider: body } : {}),
       fields: at,
       inputs: [],
-      h: body + fields.length * FIELD_H + (fields.length > 0 ? 10 : 6),
+      h: body + fields.length * FIELD_H + (fields.length > 0 ? 2 * FIELD_INSET : FIELD_INSET),
     }
   }
   const form = box.form ?? []
@@ -532,20 +591,27 @@ const runs = (points: readonly Pt[]): [Pt, Pt][] =>
 const shared = (a: number, b: number, c: number, d: number) =>
   Math.min(Math.max(a, b), Math.max(c, d)) > Math.max(Math.min(a, b), Math.min(c, d))
 
-/** Whether two runs lie on one line and share a stretch of it. */
-const along = ([p, q]: [Pt, Pt], [r, t]: [Pt, Pt]) =>
-  (p[0] === q[0] && r[0] === t[0] && p[0] === r[0] && shared(p[1], q[1], r[1], t[1])) ||
-  (p[1] === q[1] && r[1] === t[1] && p[1] === r[1] && shared(p[0], q[0], r[0], t[0]))
+/** Parallel runs that share a span need a full track between their centres. */
+const along = ([p, q]: [Pt, Pt], [r, t]: [Pt, Pt], spacing: number) =>
+  (p[0] === q[0] &&
+    r[0] === t[0] &&
+    Math.abs(p[0] - r[0]) < spacing &&
+    shared(p[1], q[1], r[1], t[1])) ||
+  (p[1] === q[1] &&
+    r[1] === t[1] &&
+    Math.abs(p[1] - r[1]) < spacing &&
+    shared(p[0], q[0], r[0], t[0]))
 
 /**
  * Whether the route runs through any of the cards but its own two ends, or along a stretch of
  * another route, where the two could not be told apart.
  */
-function blocked(
+export function blocked(
   points: Pt[],
   cards: readonly Rect[],
   ends: readonly Rect[],
   lines: readonly Pt[][],
+  spacing = LINE_SPACING,
 ): boolean {
   const others = lines.flatMap(runs)
   return runs(points).some(
@@ -557,16 +623,11 @@ function blocked(
           Math.min(p[0], q[0]) < c.x + c.w &&
           Math.max(p[1], q[1]) > c.y &&
           Math.min(p[1], q[1]) < c.y + c.h,
-      ) || others.some((other) => along([p, q], other)),
+      ) || others.some((other) => along([p, q], other, spacing)),
   )
 }
 
-/**
- * The shortest orthogonal route from the side of `a` that faces `b` to the side of `b` that faces
- * `a`, turning midway, else just past `a`, else just before `b`, whichever first crosses no card
- * and runs along none of the `lines` already drawn. Undefined when every one does. `out` and `into`
- * move its ends along their sides.
- */
+/** Face the other card directly when no obstacle requires a detour. */
 export function direct(
   a: Box,
   b: Box,
@@ -575,7 +636,6 @@ export function direct(
   out = 0,
   into = 0,
 ): Pt[] | undefined {
-  // Across when one stands wholly beside the other, else up or down: work in x, flipping for y.
   const across = b.x >= a.x + a.w || b.x + b.w <= a.x
   const turn = ({ x, y, w, h }: Rect): Rect =>
     across ? { x, y, w, h } : { x: y, y: x, w: h, h: w }
@@ -584,10 +644,15 @@ export function direct(
   const dir = B.x > A.x ? 1 : -1
   const sx = dir > 0 ? A.x + A.w : A.x
   const tx = dir > 0 ? B.x : B.x + B.w
+  // A slot planned for the bottom edge may be outside the shorter side.
+  if (Math.abs(out) + FAN > A.h / 2) out = 0
+  if (Math.abs(into) + FAN > B.h / 2) into = 0
   const sy = A.y + A.h / 2 + out
   const ty = B.y + B.h / 2 + into
   for (const mx of [
     (sx + tx) / 2,
+    sx + dir * DETOUR,
+    tx - dir * DETOUR,
     sx + dir * (Math.abs(out) + FAN),
     tx - dir * (Math.abs(into) + FAN),
   ]) {
@@ -641,7 +706,7 @@ export function apart(links: readonly Link[], byId: ReadonlyMap<string, Rect>) {
 
 /**
  * Round the cards standing between `a` and `b`, one above the other: up their left side, as what
- * comes before enters from the left, and down their right. It stands `2 * FAN` off, which clears
+ * comes before enters from the left, and down their right. It stands `DETOUR` off, which clears
  * the arrowhead's base, and further off where another route already runs.
  */
 export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly Pt[][] = []): Pt[] {
@@ -656,7 +721,7 @@ export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly P
   const up = b.y < a.y
   const edge = (c: Rect) => (up ? c.x : c.x + c.w)
   const furthest = (up ? Math.min : Math.max)(...[a, b, ...between].map(edge))
-  for (let gap = 2 * FAN; ; gap += FAN) {
+  for (let gap = DETOUR; ; gap += LINE_SPACING) {
     const side = furthest + (up ? -gap : gap)
     const route: Pt[] = [
       [edge(a), a.y + a.h / 2],
@@ -666,6 +731,81 @@ export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly P
     ]
     // Its ends may share a stretch with another arrow of the same card; its long run may not.
     if (!blocked(route.slice(1, 3), [], [], lines)) return route
+  }
+}
+
+// Only a crowded card edge can tighten the gap between arrow tips.
+const tipSpacing = (span: number, count: number) =>
+  (count - 1) * LINE_SPACING > span - 2 * FAN ? CHANNEL_PAD : LINE_SPACING
+
+// Centre the incoming arrows. Slide them only as far as the outgoing arrows need,
+// then share the full side at a tighter spacing when it fills up.
+function arrowOffsets(span: number, inputs: number, outputs: number) {
+  const gaps = inputs + outputs - 1
+  const half = span / 2 - FAN
+  const step = Math.min(LINE_SPACING, (2 * half) / Math.max(1, gaps))
+  const first = Math.min((-((inputs || outputs) - 1) * step) / 2, half - gaps * step)
+  return (i: number) => first + i * step
+}
+
+// A detour can change which side a line reaches. Space the ends on the actual side,
+// sliding the adjacent bend with each tip so the last segment stays perpendicular.
+function spaceArrows(edges: Edge[], boxes: Map<string, Box>, cards: Rect[], boundaries: Pt[][]) {
+  type End = { edge: Edge; tip: Pt; bend: Pt; incoming: boolean; order: number; original: number }
+  const sides = new Map<string, { axis: 0 | 1; center: number; size: number; ends: End[] }>()
+  for (const e of edges) {
+    for (const incoming of [true, false]) {
+      const box = boxes.get(incoming ? e.to : e.from)
+      const tip = e.points.at(incoming ? -1 : 0)
+      const bend = e.points.at(incoming ? -2 : 1)
+      const next = e.points.at(incoming ? -3 : 2)
+      if (!box || !tip || !bend) continue
+      const axis = tip[0] === bend[0] ? 0 : 1
+      const normal = axis === 0 ? 1 : 0
+      const size = axis === 0 ? box.w : box.h
+      const center = (axis === 0 ? box.x : box.y) + size / 2
+      const key = `${box.id} ${axis} ${tip[normal]}`
+      const side = sides.get(key) ?? { axis, center, size, ends: [] as End[] }
+      // Nearest lines from the left turn first. From the right, reverse that order.
+      const order = next
+        ? Math.sign(tip[axis] - next[axis]) * Math.abs(tip[normal] - bend[normal])
+        : 0
+      side.ends.push({ edge: e, tip, bend, incoming, order, original: tip[axis] })
+      sides.set(key, side)
+    }
+  }
+  for (const { axis, center, size, ends } of sides.values()) {
+    if (ends.length === 1 && ends[0]?.original === center) continue
+    const inputs = ends.filter((end) => end.incoming).length
+    const offset = arrowOffsets(size, inputs, ends.length - inputs)
+    ends.sort(
+      (a, b) =>
+        Number(b.incoming) - Number(a.incoming) ||
+        Number(a.order < 0) - Number(b.order < 0) ||
+        a.order - b.order,
+    )
+    ends.forEach(({ tip, bend, order }, i) => {
+      // A straight connection has no bend to move.
+      if (order !== 0) tip[axis] = bend[axis] = center + offset(i)
+    })
+    // Clearance takes priority over symmetry. Revert the whole side if one line is blocked.
+    const other = boundaries.concat(
+      edges.filter((e) => !ends.some((end) => end.edge === e)).map((e) => e.points),
+    )
+    const siblings: Pt[][] = []
+    const spacing = tipSpacing(size, ends.length)
+    for (const { edge } of ends) {
+      if (
+        blocked(edge.points, cards, [], other) ||
+        blocked(edge.points, [], [], siblings, spacing)
+      ) {
+        for (const { tip, bend, original, order } of ends) {
+          if (order !== 0) tip[axis] = bend[axis] = original
+        }
+        break
+      }
+      siblings.push(edge.points)
+    }
   }
 }
 
@@ -698,7 +838,7 @@ export function polyline(points: Pt[]): string {
   return d
 }
 
-type Placed = Omit<Box, "x" | "y"> & { dx: number }
+type Placed = Omit<Box, "x" | "y"> & { dx: number; reserve?: number }
 
 function labelOf(s: BoardSlice): string {
   if (s.name) return s.name
@@ -744,7 +884,7 @@ export function layout(model: Board, measure: Measure): Layout {
 
   const columns: Column[] = []
   const chapters: Chapter[] = []
-  let x = LABEL_W
+  let x = LABEL_W + LANE_FADE
   model.chapters.forEach((chapter, ci) => {
     if (ci > 0) x += CHAPTER_GAP
     const start = x
@@ -764,6 +904,7 @@ export function layout(model: Board, measure: Measure): Layout {
           ),
         ),
         x,
+        cardsW: w,
         w,
       })
       x += w
@@ -807,6 +948,7 @@ export function layout(model: Board, measure: Measure): Layout {
         note: gravest(model.notes[el.name]),
         ...marked(messages.filter((m) => m.slice === undefined && m.element === el.name)),
         x,
+        cardsW: COL_W,
         w: COL_W,
       })
       x += COL_W
@@ -836,7 +978,7 @@ export function layout(model: Board, measure: Measure): Layout {
     } = {},
   ): Placed => {
     const key = `${kind === "external" ? "event" : kind}:${el.name}`
-    const colW = columns[column]?.w ?? COL_W
+    const colW = columns[column]?.cardsW ?? COL_W
     const earlier = extra.reference ? undefined : first.get(key)
     const mark = markOf(columns[column]?.messages.filter((m) => m.element === el.name) ?? [])
     const w = extra.reference ? REF_W : CARD_W
@@ -844,7 +986,7 @@ export function layout(model: Board, measure: Measure): Layout {
       id: `b${next++}`,
       kind,
       name: el.name,
-      title: titled(el, w - (mark ? MARK_GAP + 2 * MARK_R : 0), earlier !== undefined, measure),
+      title: titled(el, w, earlier !== undefined, measure, !!mark),
       fields: el.fields,
       keys: el.keys,
       ...(el.list && { list: true }),
@@ -887,7 +1029,7 @@ export function layout(model: Board, measure: Measure): Layout {
     const stacks = slots.get(slot) ?? columns.map((): Placed[][] => [])
     slots.set(slot, stacks)
     if (tier.length > 1) {
-      const room = columns[column]?.w ?? COL_W
+      const room = columns[column]?.cardsW ?? COL_W
       const start = (room - tier.length * CARD_W - (tier.length - 1) * STACK_GAP) / 2
       tier.forEach((b, j) => {
         b.dx = start + j * (CARD_W + STACK_GAP)
@@ -896,16 +1038,25 @@ export function layout(model: Board, measure: Measure): Layout {
     stacks[column]?.push(tier)
   }
   const edges: Edge[] = []
-  const edge = (from: Placed, to: Placed, dashed = false) =>
-    edges.push({ from: from.id, to: to.id, dashed, points: [] })
+  const between: Edge[] = []
+  const edge = (from: Placed, to: Placed, relation: Edge["relation"]) => {
+    const link: Edge = {
+      from: from.id,
+      to: to.id,
+      relation,
+      dashed: relation === "query" || relation === "poll",
+      points: [],
+    }
+    edges.push(link)
+    if (from.column !== to.column) between.push(link)
+  }
   const actorIds: string[] = []
   const useActor = (id: string) => {
     if (!actorIds.includes(id)) actorIds.push(id)
   }
   const eventBoxes = new Map<string, Placed[]>()
   const targets = new Map<number, Placed>()
-  const consumers = new Map<number, { command?: Placed; gear?: Placed }>()
-  const readLinks: { name: string; column: number; polls: boolean }[] = []
+  const readLinks: { name: string; column: number; consumers: Placed[] }[] = []
 
   for (const col of columns) {
     const s = col.slice
@@ -925,7 +1076,8 @@ export function layout(model: Board, measure: Measure): Layout {
     if (s.ui) {
       const method = s.ui.slice(slash + 1)
       // The wireframe is the command's form or the view's table.
-      const commandFields = s.command ? parse(s.command).fields : []
+      const query = s.context?.map((f) => f.name) ?? []
+      const form = s.command ? parse(s.command).fields : query
       const view = s.read_models?.[0] ? parse(s.read_models[0]) : undefined
       const one = view !== undefined && view.keys.length === 0 && !view.list
       const screenNotes =
@@ -935,9 +1087,9 @@ export function layout(model: Board, measure: Measure): Layout {
         const ui = make(
           i,
           "ui",
-          { name: s.screen ?? method, fields: s.context ?? [], keys: [] },
+          { name: s.screen ?? method, fields: query, keys: [] },
           {
-            form: s.command ? commandFields : (s.context ?? []),
+            form,
             ...(s.command ? { button: parse(s.command).name } : {}),
             ...(view === undefined ? {} : { table: view.fields }),
             ...(one && { tableRows: 1 as const }),
@@ -966,8 +1118,6 @@ export function layout(model: Board, measure: Measure): Layout {
       into(`actor:${s.runner ?? "system"}`, i, gear)
       useActor(s.runner ?? "system")
     }
-    for (const name of s.reads ?? []) readLinks.push({ name, column: i, polls: false })
-    if (s.polls) readLinks.push({ name: s.polls, column: i, polls: true })
     for (const rm of s.read_models ?? []) {
       const box = make(i, "readModel", parse(rm), service)
       readModels.push(box)
@@ -996,46 +1146,47 @@ export function layout(model: Board, measure: Measure): Layout {
       useActor(actor)
     }
 
-    if (command) for (const ui of uis) edge(ui, command)
+    if (command) for (const ui of uis) edge(ui, command, "issue")
     if (external) {
       const next = gear ?? command
-      if (next) edge(external, next)
+      if (next) edge(external, next, "trigger")
     }
-    if (!command) for (const ui of uis) for (const rm of readModels) edge(rm, ui)
-    if (gear && command) edge(gear, command)
+    if (!command) for (const ui of uis) for (const rm of readModels) edge(rm, ui, "display")
+    if (gear && command) edge(gear, command, "issue")
     // A call reads command → external event → the event of ours that keeps its answer, so the
     // command points only at the events that keep none.
     const answered = new Set((s.calls ?? []).flatMap((c) => c.kept ?? []))
-    if (command) for (const ev of events) if (!answered.has(ev.name)) edge(command, ev)
-    if (command) for (const call of calls) edge(command, call)
+    if (command) for (const ev of events) if (!answered.has(ev.name)) edge(command, ev, "record")
+    if (command) for (const call of calls) edge(command, call, "response")
     for (const c of s.calls ?? [])
       for (const reply of calls.filter((b) => b.name === parse(c.event).name))
-        for (const ev of events.filter((e) => c.kept?.includes(e.name))) edge(reply, ev)
-    consumers.set(i, { ...(command ? { command } : {}), ...(gear ? { gear } : {}) })
+        for (const ev of events.filter((e) => c.kept?.includes(e.name))) edge(reply, ev, "keep")
+    for (const read of s.reads ?? []) {
+      const consumers = []
+      if (read.processor && gear) consumers.push(gear)
+      if (read.command && command) consumers.push(command)
+      if (consumers.length) readLinks.push({ name: read.name, column: i, consumers })
+    }
 
     // What a trigger points at: the automation, or the view it builds.
     const target = gear ?? readModels[0]
     if (target && (s.external_event ? called : s.trigger)) targets.set(i, target)
   }
 
-  // Reads are dashed from the view into the automation, or else the command.
-  for (const link of readLinks) {
-    const c = consumers.get(link.column)
-    const consumer = c?.gear ?? c?.command
-    if (!consumer) continue
-    const source = first.get(`readModel:${link.name}`)
-    if (source) {
-      edge(source, consumer, true)
-      continue
+  // Resolve after all columns so both consumers share a single view, even for a forward reference.
+  for (const { name, column, consumers } of readLinks) {
+    let source = first.get(`readModel:${name}`)
+    if (!source) {
+      source = make(column, "readModel", registry.get(name) ?? { name, fields: [], keys: [] }, {
+        compact: true,
+        reference: true,
+      })
+      into("middle:top", column, source)
     }
-    const ref = make(
-      link.column,
-      "readModel",
-      registry.get(link.name) ?? { name: link.name, fields: [], keys: [] },
-      { compact: true, reference: true },
-    )
-    into("middle:top", link.column, ref)
-    edge(ref, consumer, true)
+    for (const consumer of consumers) {
+      const poll = consumer.kind === "automation" && columns[column]?.slice.polls === name
+      edge(source, consumer, poll ? "poll" : "query")
+    }
   }
 
   // A trigger comes from the event's nearest emission.
@@ -1048,26 +1199,78 @@ export function layout(model: Board, measure: Measure): Layout {
       const sources = eventBoxes.get(name) ?? []
       const before = sources.filter((b) => b.column < col.index).at(-1)
       const source = before ?? sources[0]
-      if (source) edge(source, target)
+      if (source) edge(source, target, target.kind === "readModel" ? "project" : "trigger")
     }
   }
 
-  const tierHeight = (tier: Placed[]) => Math.max(0, ...tier.map((b) => b.h))
-  const stackHeight = (stack: Placed[][]) =>
-    stack.reduce((sum, tier) => sum + tierHeight(tier), 0) +
+  // Once even the minimum gap would be lost, give the view and its slice more room.
+  const incoming = Map.groupBy(between, (e) => e.to)
+  const outgoing = Map.groupBy(between, (e) => e.from)
+  const connections = (id: string) =>
+    (incoming.get(id)?.length ?? 0) + (outgoing.get(id)?.length ?? 0)
+  const growth = new Map<number, number>()
+  // A processor can receive both a query and a trigger from the same side.
+  for (const stacks of slots.values()) {
+    for (const processor of stacks.flat(2)) {
+      if (processor.kind !== "automation") continue
+      const inputs = incoming.get(processor.id) ?? []
+      if (inputs.length > 1) growth.set(processor.column, 2 * (inputs.length - 1) * LINE_SPACING)
+    }
+  }
+  for (const view of first.values()) {
+    if (view.kind !== "readModel") continue
+    const count = connections(view.id)
+    const minWidth = 2 * FAN + (count - 1) * CHANNEL_PAD
+    if (minWidth <= view.w) continue
+    const room = columns[view.column]?.cardsW ?? COL_W
+    view.w = minWidth
+    view.dx = (room - view.w) / 2
+    const needed = minWidth + 2 * PAD_X - room
+    growth.set(view.column, Math.max(growth.get(view.column) ?? 0, needed))
+  }
+
+  // Every visible name gets up to two padded lines at its narrowest width.
+  // Borrow from the gap first, keeping enough room for an arrowhead.
+  const insets = new Map<string, number>()
+  const inset = (slot: string) => insets.get(slot) ?? 0
+  for (const [slot, stacks] of slots) {
+    for (const stack of stacks) {
+      const gap = stack.length > 1 ? STACK_GAP : SLOT_GAP
+      for (const box of stack.flat()) {
+        const scale = MIN_NAME_WIDTH / box.w
+        const { room, font, line, pad } = summaryHeader(box.w, scale)
+        const lines = measure(summaryText(box), font) > room ? 2 : 1
+        const needed = (lines * line + 2 * pad) / scale
+        const available = box.h + gap - ARROWHEAD
+        box.summaryHeight = Math.max(available, needed)
+        if (needed <= available) continue
+        box.reserve = (needed - available) / 2
+        insets.set(slot, Math.max(inset(slot), box.reserve))
+      }
+    }
+  }
+  // Align top edges. Below each card use space a taller neighbor already leaves.
+  const tierHeight = (tier: Placed[], slot: string) =>
+    inset(slot) + Math.max(...tier.map((b) => b.h + (b.reserve ?? 0)))
+  const stackHeight = (stack: Placed[][], slot: string) =>
+    stack.reduce((sum, tier) => sum + tierHeight(tier, slot), 0) +
     Math.max(0, stack.length - 1) * STACK_GAP
   const slotHeight = (slot: string) =>
-    Math.max(0, ...(slots.get(slot) ?? []).map((stack) => stackHeight(stack)))
+    Math.max(0, ...(slots.get(slot) ?? []).map((stack) => stackHeight(stack, slot)))
 
   const rows: Row[] = []
   const boxes: Box[] = []
   const place = (slot: string, top: number) => {
     for (const stack of slots.get(slot) ?? []) {
-      let y = top
+      let y = top + inset(slot)
       for (const tier of stack) {
-        for (const { dx, ...b } of tier)
-          boxes.push({ ...b, x: (columns[b.column]?.x ?? 0) + dx, y })
-        y += tierHeight(tier) + STACK_GAP
+        for (const { dx, reserve: _, ...b } of tier)
+          boxes.push({
+            ...b,
+            x: (columns[b.column]?.x ?? 0) + dx + (growth.get(b.column) ?? 0) / 2,
+            y,
+          })
+        y += tierHeight(tier, slot) + STACK_GAP
       }
     }
   }
@@ -1080,8 +1283,10 @@ export function layout(model: Board, measure: Measure): Layout {
     )
   const before = columns.map((col) => col.x)
   const rails = columns.filter(noted)
+  const extra = new Map(growth)
+  for (const { index } of rails) extra.set(index, (extra.get(index) ?? 0) + NOTE_W + NOTE_GAP)
   const shiftAt = (x: number) =>
-    rails.filter((col) => (before[col.index] ?? 0) < x).length * (NOTE_W + NOTE_GAP)
+    [...extra].reduce((sum, [i, delta]) => sum + ((before[i] ?? 0) < x ? delta : 0), 0)
   for (const chapter of chapters) {
     const end = chapter.x + chapter.w
     chapter.x += shiftAt(chapter.x)
@@ -1090,17 +1295,18 @@ export function layout(model: Board, measure: Measure): Layout {
   const railX = new Map<Column, number>()
   for (const col of columns) {
     col.x += shiftAt(before[col.index] ?? 0)
+    col.cardsW += growth.get(col.index) ?? 0
+    col.w += extra.get(col.index) ?? 0
     if (!rails.includes(col)) continue
     // A note stands NOTE_GAP right of the cards, and the column ends PAD_X after it, as it begins.
-    railX.set(col, col.x + col.w - PAD_X + NOTE_GAP)
-    col.w += NOTE_W + NOTE_GAP
+    railX.set(col, col.x + col.cardsW - PAD_X + NOTE_GAP)
   }
   const width =
     PAD_X + Math.max(0, ...chapters.map((c) => c.x + c.w), ...columns.map((c) => c.x + c.w))
 
   // A chapter's notes stand above its band, left to right from its left edge, wrapping within its
   // width; the canvas makes a row for them as tall as the tallest, and none for no notes.
-  const top = HEADER_H - ARROW_H - 12
+  const top = HEADER_H - CHAPTER_H - BAND_GAP
   let above = 0
   for (const at of chapters) {
     const notes = model.notes[at.name]
@@ -1174,18 +1380,25 @@ export function layout(model: Board, measure: Measure): Layout {
   }
   lanes(ids.filter((id) => !outside(id)))
 
-  const topH = slotHeight("middle:top")
-  const bottomH = slotHeight("middle:bottom")
-  const gap = topH > 0 && bottomH > 0 ? SLOT_GAP : 0
-  const middleH = lane(y, LANE_PAD + topH + gap + bottomH + LANE_PAD, () => {
+  // Commands can share a baseline with views in other slices. Only a
+  // query drawn in the same column needs a second tier.
+  const upper = slots.get("middle:top")
+  const lower = slots.get("middle:bottom")
+  const stacked = upper?.some((stack, i) => stack.length && lower?.[i]?.length)
+  if (!stacked) {
+    const shared = Math.max(inset("middle:top"), inset("middle:bottom"))
+    insets.set("middle:top", shared)
+    insets.set("middle:bottom", shared)
+  }
+  const offset = stacked ? slotHeight("middle:top") + SLOT_GAP : 0
+  const height = Math.max(slotHeight("middle:top"), offset + slotHeight("middle:bottom"))
+  const middleH = lane(y, height + 2 * LANE_PAD, () => {
     place("middle:top", y + LANE_PAD)
-    place("middle:bottom", y + LANE_PAD + topH + gap)
+    place("middle:bottom", y + LANE_PAD + offset)
   })
   rows.push({ id: "middle", label: "Interaction", kind: "middle", y, h: middleH })
   y += middleH
 
-  // The channel above the streams carries the arrows between columns that no direct route can take.
-  const channelTop = y
   for (const agg of model.aggregates) {
     const slot = `stream:${agg.id}`
     const h = lane(y, Math.max(slotHeight(slot), COMPACT_H) + 2 * LANE_PAD, () =>
@@ -1196,85 +1409,151 @@ export function layout(model: Board, measure: Measure): Layout {
   }
   lanes(ids.filter(outside))
 
-  // Every arrow takes the direct route, from the side of its source that faces its target to the
-  // side of its target that faces it, unless that crosses a card. Then it goes round: in its own
-  // column down the side of what stands between, between columns along the channel, each on its own
-  // line. Arrows between columns fan out where they share an end, leaving right of centre (or below
-  // it) and entering left (or above), so each one can be followed.
   const byId = new Map(boxes.map((b) => [b.id, b]))
   const ends = (e: Edge) => [byId.get(e.from), byId.get(e.to)] as [Box, Box]
-  const between = edges.filter((e) => {
-    const [a, b] = ends(e)
-    return a.column !== b.column
-  })
-  const fan = (key: "from" | "to", direction: 1 | -1) => {
-    const groups = new Map<string, Edge[]>()
-    for (const e of between) groups.set(e[key], [...(groups.get(e[key]) ?? []), e])
-    return (e: Edge) =>
-      groups.has(e[key]) ? direction * (FAN + (groups.get(e[key])?.indexOf(e) ?? 0) * FAN) : 0
-  }
-  const fanFrom = fan("from", 1)
-  const shared = fan("to", -1)
   const entering = apart(edges, byId)
-  const fanTo = (e: Edge) => shared(e) || entering(e)
+  const fan = (e: Edge, input: boolean) => {
+    const id = input ? e.to : e.from
+    const inputs = incoming.get(id) ?? []
+    const outputs = outgoing.get(id) ?? []
+    const group = input ? inputs : outputs
+    const i = group.indexOf(e)
+    if (i < 0) return input ? entering(e) : 0
+    const width = byId.get(id)?.w ?? CARD_W
+    if (inputs.length && outputs.length) {
+      const offset = arrowOffsets(width, inputs.length, outputs.length)
+      return offset(inputs.length + (input ? -i - 1 : i))
+    }
+    const direction = input ? -1 : 1
+    if (group.length * LINE_SPACING > width / 2 - FAN) {
+      return direction * arrowOffsets(width, group.length, 0)(i)
+    }
+    return direction * (i + 1) * LINE_SPACING
+  }
+  const fanFrom = (e: Edge) => fan(e, false)
+  const fanTo = (e: Edge) => fan(e, true)
   const cards = (): Rect[] => [
     ...boxes,
     ...columns.flatMap((c) => (c.notes ?? []).map((n) => ({ ...n, w: NOTE_W }))),
   ]
+  // Reserve every possible slice border, so selecting a slice never has to move a route.
+  const boundaries = columns.flatMap((col) =>
+    [col.x + SLICE_INSET, col.x + col.w - SLICE_INSET].map((x): Pt[] => [
+      [x, 0],
+      [x, Infinity],
+    ]),
+  )
   // The direct routes, in order, each clear of the ones before it.
-  const straight = () => {
-    const lines: Pt[][] = []
+  const straight = (reserved: Map<Edge, Pt[]>) => {
+    const lines: Pt[][] = [...boundaries, ...reserved.values()]
     return new Map(
       edges.map((e) => {
-        const route = direct(...ends(e), cards(), lines, fanFrom(e), fanTo(e))
+        if (reserved.has(e)) return [e, reserved.get(e)]
+        const [a, b] = ends(e)
+        const route = direct(a, b, cards(), lines, fanFrom(e), fanTo(e))
         if (route) lines.push(route)
         return [e, route]
       }),
     )
   }
 
-  // Whether a route crosses a card or another route does not change as everything below the
-  // channel moves down together, so the channel is as tall as the arrows that take it, and only those.
-  const planned = straight()
-  const channelled = between.filter((e) => !planned.get(e))
-  const channelH =
-    channelled.length > 0 ? 2 * CHANNEL_PAD + (channelled.length - 1) * CHANNEL_STEP : 0
-  for (const b of boxes) if (b.y >= channelTop) b.y += channelH
-  for (const r of rows) if (r.y >= channelTop) r.y += channelH
-  for (const col of columns) for (const n of col.notes ?? []) if (n.y >= channelTop) n.y += channelH
-  y += channelH
-
-  const channel = (e: Edge, a: Box, b: Box): Pt[] => {
-    const via = channelTop + CHANNEL_PAD + channelled.indexOf(e) * CHANNEL_STEP
-    const sx = a.x + a.w / 2 + fanFrom(e)
-    const sy = a.y > channelTop ? a.y : a.y + a.h
-    const tx = b.x + b.w / 2 + fanTo(e)
-    const up: Pt[] = [
-      [sx, sy],
-      [sx, via],
-      [tx, via],
-      [tx, b.y + b.h],
-    ]
-    if (!blocked(up, cards(), [a, b], [])) return up
-    const margin = (columns[b.column]?.x ?? 0) + 10 - fanTo(e) - FAN
-    const my = b.y + b.h / 2 + fanTo(e) + FAN
-    return [
-      [sx, sy],
-      [sx, via],
-      [margin, via],
-      [margin, my],
-      [b.x, my],
-    ]
+  // Make room for tracks only in the lanes that need them.
+  const insertSpace = (top: number, height: number) => {
+    if (height <= 0) return
+    for (const b of boxes) if (b.y >= top) b.y += height
+    for (const r of rows) if (r.y >= top) r.y += height
+    for (const col of columns) for (const n of col.notes ?? []) if (n.y >= top) n.y += height
+    y += height
   }
-  const routes = straight()
-  const drawn = [...routes.values()].filter((route) => route !== undefined)
+  // A view directly below its screen needs no turn. Other returns follow
+  // the bottom of the source lane, even when their labels shrink at Fit.
+  const returns = edges.filter((edge) => {
+    const [a, b] = ends(edge)
+    if (a.column !== b.column) return true
+    if (b.y >= a.y) return false
+    return edge.relation !== "display" || !direct(a, b, cards())
+  })
+  const tracks = new Map<Edge, number>()
+  for (const row of rows) {
+    const bottom = row.y + row.h
+    const stream = row.kind === "stream"
+    const spans = returns.flatMap((edge) => {
+      const [a, b] = ends(edge)
+      if (a.y < row.y || a.y >= bottom) return []
+      const left = Math.min(a.x, b.x)
+      const right = Math.max(a.x + a.w, b.x + b.w)
+      const distance = stream ? Math.abs(a.x + a.w / 2 - (b.x + b.w / 2)) : right - left
+      const approach = stream && edge.relation === "project" ? Math.sign(a.column - b.column) : 0
+      return [{ edge, left, right, source: a.x, distance, approach }]
+    })
+    if (!spans.length) continue
+
+    // Events appear in model order from left to right. Give the first event
+    // the deepest free tracks, nesting shorter runs inside its longest one.
+    spans.sort((a, b) => (stream ? a.source - b.source : 0) || b.distance - a.distance)
+    const levels: (typeof spans)[] = []
+    const obstacles = cards().filter((c) => c.y >= row.y && c.y < bottom)
+    let extra = 0
+    for (const span of spans) {
+      // Updates from opposite sides turn into separate ports on the same view.
+      let index = levels.findIndex((level) =>
+        level.every(
+          (other) =>
+            !shared(span.left, span.right, other.left, other.right) ||
+            (span.edge.to === other.edge.to && span.approach * other.approach < 0),
+        ),
+      )
+      if (index < 0) index = levels.push([]) - 1
+      levels[index]?.push(span)
+
+      // Only clear the cards and notes this run passes. Outside streams,
+      // keep the full band free for branches from commands to their events.
+      const track = bottom - (index + 1) * LINE_SPACING
+      for (const card of obstacles) {
+        if (stream && !shared(span.left, span.right, card.x, card.x + card.w)) continue
+        extra = Math.max(extra, card.y + card.h + TURN_CLEARANCE - track)
+      }
+    }
+    insertSpace(bottom, extra)
+    row.h += extra
+    for (const [i, level] of levels.entries()) {
+      for (const { edge } of level) tracks.set(edge, row.y + row.h - (i + 1) * LINE_SPACING)
+    }
+  }
+
+  const channel = (e: Edge, via: number, a: Box, b: Box): Pt[] => {
+    const sx = a.x + a.w / 2 + fanFrom(e)
+    const tx = b.x + b.w / 2 + fanTo(e)
+    const start: Pt[] = [
+      [sx, a.y + a.h],
+      [sx, via],
+    ]
+    const up: Pt[] = [...start, [tx, via], [tx, b.y + b.h]]
+    if (b.kind !== "automation" && a.column !== b.column && !blocked(up, cards(), [a, b], []))
+      return up
+    // Leave the processor's bottom edge free for the command it issues.
+    const x = a.x <= b.x ? b.x : b.x + b.w
+    const inputs = incoming.get(b.id) ?? []
+    const gap = DETOUR + Math.max(0, inputs.indexOf(e)) * LINE_SPACING
+    const margin = x + (a.x <= b.x ? -gap : gap)
+    const mid = b.y + b.h / 2
+    return [...start, [margin, via], [margin, mid], [x, mid]]
+  }
+  // Lane positions are final now. Reserve their dividers alongside the slice borders.
+  for (const row of rows)
+    boundaries.push([
+      [0, row.y],
+      [width, row.y],
+    ])
+  const routes = straight(new Map([...tracks].map(([e, via]) => [e, channel(e, via, ...ends(e))])))
+  const drawn = [...boundaries, ...routes.values()].filter((route) => route !== undefined)
   for (const e of edges) {
     const [a, b] = ends(e)
-    e.points =
-      routes.get(e) ?? (channelled.includes(e) ? channel(e, a, b) : around(a, b, cards(), drawn))
+    e.points = routes.get(e) ?? around(a, b, cards(), drawn)
     drawn.push(e.points)
   }
 
+  spaceArrows(edges, byId, cards(), boundaries)
   const specs: Spec[] = columns.flatMap((col) => {
     const view = col.slice.command ? undefined : col.slice.read_models?.[0]
     // An empty then says what happens: a state view's screen shows no rows; with no when, nothing.
@@ -1341,6 +1620,26 @@ export type Selection =
   | { chapter: number }
   | { column: number; kind?: Kind; name?: string }
 
+/** Read each note at its source. A slice's rail also contains copies of its cards' notes. */
+export function modelNotes(layout: Layout) {
+  const notes: (Note & { subject: string; to: Scope })[] = []
+  const add = (source: Note[] | undefined, to: Scope) => {
+    if (!source?.length) return
+    const subject = crumbs("", layout, to)
+      .slice(1)
+      .map((part) => part.text)
+      .join(" › ")
+    for (const { kind, text } of source) notes.push({ kind, text, subject, to })
+  }
+  for (const [index, chapter] of layout.chapters.entries()) add(chapter.notes, { chapter: index })
+  for (const col of layout.columns) add(col.slice.notes, { column: col.index })
+  for (const { notes, name, kind, column } of layout.boxes) {
+    add(notes, { column, name, kind })
+  }
+  const order = Object.keys(ICON)
+  return notes.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+}
+
 /** A selection as the URL hash, so Back works and every view is a link. */
 export function hashOf(sel: Selection | null): string {
   if (!sel) return ""
@@ -1372,6 +1671,30 @@ function alone(s: BoardSlice): string | undefined {
     ...(s.external_event ? [s.external_event] : []),
   ]
   return all.length === 1 && all[0] ? parse(all[0]).name : undefined
+}
+
+export function touches(edge: Link, id: string) {
+  return edge.from === id || edge.to === id
+}
+
+/** Group the inspector links by role, using card IDs so repeated names stay separate. */
+export function connectionGroups(layout: Layout, selected: Box) {
+  const { id } = selected
+  const byId = new Map(layout.boxes.map((box) => [box.id, box]))
+  const groups = new Map<string, Box[]>()
+  // What starts the step comes before any views it queries.
+  const edges = layout.edges.filter((edge) => touches(edge, id))
+  edges.sort((a, b) => Number(a.relation === "query") - Number(b.relation === "query"))
+  for (const incoming of [true, false]) {
+    for (const edge of edges) {
+      if ((incoming ? edge.to : edge.from) !== id) continue
+      const next = byId.get(incoming ? edge.from : edge.to)
+      if (!next) continue
+      const label = RELATION[edge.relation][incoming ? 1 : 0]
+      groups.set(label, [...(groups.get(label) ?? []), next])
+    }
+  }
+  return Array.from(groups, ([label, boxes]) => ({ label, boxes }))
 }
 
 /** The card a selection names, if it is drawn. */
@@ -1408,7 +1731,12 @@ export function crumbs(name: string, layout: Layout | null, sel: Selection | nul
   if (!column || !("column" in sel)) return path
   path.push({ level: "slice", text: column.title, to: { column: column.index } })
   const box = boxOf(layout, sel)
-  if (box) path.push({ level: "card", text: words(box.name), to: sel })
+  if (box) {
+    const title = words(box.name)
+    const kind = KIND[box.kind]
+    const text = title === column.title ? kind.charAt(0).toUpperCase() + kind.slice(1) : title
+    path.push({ level: "card", text, to: sel })
+  }
   return path
 }
 
@@ -1425,35 +1753,75 @@ export const MAX_ZOOM = 1.25
 export const FIT_MARGIN = 24
 
 /** What the canvas fits and fades the other lanes for: a slice, or a chapter, all its slices and its notes. */
-export type Scope = { column: number } | { chapter: number }
+export type Scope = Exclude<Selection, "model">
 
-/** A scope's slices, and what else it draws: a chapter's band and the notes above it. */
+/** The event or polled view that starts an automation can live in another slice. */
+export function automationStart(layout: Layout, cards: Box[]) {
+  const processor = cards.find((b) => b.kind === "automation")
+  const start =
+    processor &&
+    layout.edges.find(
+      (e) => e.to === processor.id && (e.relation === "trigger" || e.relation === "poll"),
+    )
+  return start && layout.boxes.find((b) => b.id === start.from)
+}
+
+function streamAt(rows: Row[], box: Box) {
+  return rows.find((r) => r.kind === "stream" && box.y >= r.y && box.y < r.y + r.h)
+}
+
+/** A distant event contributes its source lane to the frame without widening the selection. */
 function scoped(layout: Layout, scope: Scope) {
+  const columns =
+    "column" in scope
+      ? layout.columns.filter((c) => c.index === scope.column)
+      : layout.columns.filter((c) => c.chapter === scope.chapter)
+  const inside = new Set(columns.map((c) => c.index))
+  const cards = layout.boxes.filter((b) => inside.has(b.column))
+  const targets = new Set(cards.map((b) => b.id))
+  const sources = new Set(
+    layout.edges.filter((e) => e.relation === "project" && targets.has(e.to)).map((e) => e.from),
+  )
+  const streams = new Set<Row>()
+  for (const box of layout.boxes) {
+    if (!sources.has(box.id)) continue
+    const row = streamAt(layout.rows, box)
+    if (row) streams.add(row)
+  }
+  const extra: { y: number; h: number }[] = [...streams]
   if ("column" in scope) {
-    const col = layout.columns[scope.column]
-    return { columns: col ? [col] : [], extra: [] }
+    const start = automationStart(layout, cards)
+    if (start?.kind === "event" && start.column !== scope.column) cards.push(start)
+  } else {
+    extra.push(
+      { y: layout.nameY - CHAPTER_H - BAND_GAP, h: CHAPTER_H },
+      ...(layout.chapters[scope.chapter]?.notes ?? []),
+    )
   }
-  const band = { y: layout.nameY - ARROW_H - 12, h: ARROW_H }
-  return {
-    columns: layout.columns.filter((c) => c.chapter === scope.chapter),
-    extra: [band, ...(layout.chapters[scope.chapter]?.notes ?? [])],
-  }
+  return { columns, cards, streams, extra }
 }
 
 /**
  * A scope's extent, as its outline draws it: its slices side by side, from their names, or the
- * chapter's notes and band above them, down to their bottom-most card or rail note.
+ * chapter's notes and band above them, down to the last card, note or trigger bend.
  */
 export function bounds(layout: Layout, scope: Scope) {
-  const { columns, extra } = scoped(layout, scope)
+  const { columns, cards, extra } = scoped(layout, scope)
   if (columns.length === 0) return undefined
-  const inside = new Set(columns.map((c) => c.index))
   const items = [
     { y: layout.nameY, h: NAME_H },
-    ...layout.boxes.filter((b) => inside.has(b.column)),
+    ...cards,
     ...columns.flatMap((c) => c.notes ?? []),
     ...extra,
   ]
+  // A turn below an event belongs in the frame even when it is the lowest point.
+  const ids = new Set(cards.map((b) => b.id))
+  for (const edge of layout.edges) {
+    if (edge.points.length < 4 || edge.points[0]?.[0] !== edge.points[1]?.[0]) continue
+    if (!ids.has(edge.from) && !ids.has(edge.to)) continue
+    const turn = edge.points[1]
+    if (turn) items.push({ y: turn[1], h: 0 })
+  }
   const x = Math.min(...columns.map((c) => c.x))
   const y = Math.min(...items.map((b) => b.y))
   return {
@@ -1464,28 +1832,338 @@ export function bounds(layout: Layout, scope: Scope) {
   }
 }
 
-/** The view that fits a scope top to bottom in a viewport, centred, never past `MAX_ZOOM`. */
-export function fitTo(layout: Layout, scope: Scope, viewport: { w: number; h: number }) {
-  const b = bounds(layout, scope)
-  if (!b) return undefined
-  const k = Math.min(
-    MAX_ZOOM,
-    (viewport.h - 2 * FIT_MARGIN) / b.h,
-    (viewport.w - 2 * FIT_MARGIN) / b.w,
-  )
+// Below a legible field size, keep names at reading size. When even a
+// name no longer fits across a card, the chapter and slice guide the reader.
+export const MIN_NAME_WIDTH = 48
+
+// Show icons together when the shortest cards have two lines of height.
+// Narrow references still need enough width for a readable name.
+export function summaryHeader(w: number, scale: number) {
+  const width = w * scale
+  // Switch the whole board to smaller type when a standard two-line title
+  // can no longer hold two padded summary lines even with its share of the gap.
+  const available = (COMPACT_H + TITLE_LINE + SLOT_GAP - ARROWHEAD) * scale
+  const type = available < 2 * (SUMMARY.line + SUMMARY.pad) ? SMALL : SUMMARY
+  // Match the inset of a single-line card as it approaches detail zoom.
+  const pad = Math.max(type.pad, (COMPACT_H * scale - type.line) / 2)
+  const icon = Math.max(SUMMARY_LINE, ICON_SIZE * scale)
+  const x = (PAD + ICON_GAP) * scale + icon
+  const room = width - x - PAD * scale
+  if (COMPACT_H * scale < 2 * SUMMARY_LINE || room < MIN_NAME_WIDTH - 2 * type.pad) {
+    return { ...type, pad, icon: 0, x: width / 2, room: width - 2 * type.pad }
+  }
+  return { ...type, pad, icon, x, room }
+}
+
+/** The icon and title share the first line's center. Only the name fills a summary card. */
+export function cardHeader(box: Pick<Box, "w" | "h" | "title">, scale: number) {
+  if (scale === 1) {
+    return { x: TITLE_X, y: COMPACT_H / 2, icon: ICON_SIZE, line: TITLE_LINE, font: undefined }
+  }
+  const header = summaryHeader(box.w, scale)
+  const y = (box.h - ((box.title.length - 1) * header.line) / scale) / 2
+  return { ...header, y }
+}
+
+export const summaryText = (box: Pick<Box, "name" | "list">) =>
+  words(box.name) + (box.list ? "[]" : "")
+
+// Count complete lines inside the inset, rounded to the nearest screen pixel.
+export const summaryLines = (
+  height: number,
+  scale: number,
+  { line, pad }: ReturnType<typeof summaryHeader>,
+) => Math.max(1, Math.floor((Math.round(height * scale) - 2 * pad) / line))
+
+function summaryTitle(box: Box, scale: number, measure: Measure) {
+  const header = summaryHeader(box.w, scale)
+  const count = summaryLines(box.summaryHeight ?? box.h, scale, header)
+  const title = fitLines(summaryText(box), header.room, count, (s) => measure(s, header.font))
+  return { header, title }
+}
+
+// Center names on the shared row, independent of the fields hidden by zoom.
+export function summaryDrawing(layout: Layout, scale: number, measure: Measure) {
+  // Align cards sharing a detail top edge within the space their routes leave free.
+  const rows = new Map<number, { top: number; bottom: number }>()
+  const frames = layout.boxes.map((box) => {
+    const available = box.summaryHeight ?? box.h
+    const { header, title } = summaryTitle(box, scale, measure)
+    const pixels = title.length * header.line + 2 * header.pad
+    const visible = box.w * scale >= MIN_NAME_WIDTH
+    const h = visible ? Math.min(available, pixels / scale) : box.h
+    const center = box.y + box.h / 2
+    const travel = visible ? (available - h) / 2 : 0
+    const top = center - travel
+    const bottom = center + travel
+    const row = rows.get(box.y) ?? { top, bottom }
+    row.top = Math.max(row.top, top)
+    row.bottom = Math.min(row.bottom, bottom)
+    rows.set(box.y, row)
+    return { box, title, h, top, bottom, row }
+  })
+  const boxes = frames.map(({ box, title, h, top, bottom, row }) => {
+    // When the ranges don't intersect, keep each frame inside its own clearance.
+    const mid = Math.max(top, Math.min(bottom, (row.top + row.bottom) / 2))
+    return { ...box, title, y: mid - h / 2, h }
+  })
+  const byId = new Map(boxes.map((b) => [b.id, b]))
+  const original = new Map(layout.boxes.map((b) => [b.id, b]))
+  const edges = layout.edges.map((edge) => {
+    const points = edge.points.slice()
+    const attach = (id: string, end: number, neighbor: number) => {
+      const box = byId.get(id)
+      const old = original.get(id)
+      const tip = edge.points[end]
+      const next = edge.points[neighbor]
+      if (!box || !old || !tip || !next) return
+      if (tip[0] === next[0]) {
+        points[end] = [tip[0], tip[1] === old.y ? box.y : box.y + box.h]
+      } else {
+        const y = box.y + ((tip[1] - old.y) / old.h) * box.h
+        points[end] = [tip[0], y]
+        if (points.length > 2) points[neighbor] = [next[0], y]
+      }
+    }
+    attach(edge.from, 0, 1)
+    attach(edge.to, points.length - 1, points.length - 2)
+    return { ...edge, points }
+  })
+  return { boxes, edges }
+}
+
+export type NoteBadge = Pick<Sticky, "subject" | "text" | "kind" | "x" | "y"> & { count?: number }
+
+/** Compact badges follow their visible owner. The paper positions only apply at detail zoom. */
+export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure: Measure) {
+  const badges: NoteBadge[] = []
+  const step = 2 * MARK_R + SUMMARY_PAD
+  const row = (notes: readonly Sticky[], left: number, y: number, width: number) => {
+    const first = notes[0]
+    if (!first) return
+    const x = left + MARK_R / scale
+    const room = width * scale
+    if (notes.length * step - SUMMARY_PAD <= room) {
+      for (const [i, { kind, subject, text }] of notes.entries()) {
+        badges.push({ kind, subject, text, x: x + (i * step) / scale, y })
+      }
+      return
+    }
+    // Retain every subject and message when only the most urgent badge fits.
+    const count = notes.length
+    badges.push({
+      kind: gravest(notes) ?? first.kind,
+      subject: first.subject,
+      text: notes
+        .map((n) => (n.subject === first.subject ? n.text : `${n.subject}: ${n.text}`))
+        .join("\n"),
+      x,
+      y,
+      ...(count > 1 && step + measure(String(count), "summary") <= room && { count }),
+    })
+  }
+  const bottom = layout.nameY + NAME_H
+  const header = bottom - nameHeight(scale) / (2 * scale)
+  const rails = new Map<number, { y: number; notes: Sticky[] }[]>()
+  for (const box of boxes) {
+    if (!box.notes?.length) continue
+    const groups = rails.get(box.column) ?? []
+    const y = box.y + box.h / 2
+    // Side-by-side outcomes share a rail. Keep their badges from covering each other.
+    const near = groups.find((group) => Math.abs(group.y - y) * scale < step)
+    if (near) near.notes.push(...box.notes)
+    else groups.push({ y, notes: [...box.notes] })
+    rails.set(box.column, groups)
+  }
+  for (const col of layout.columns) {
+    if (!col.notes?.[0]) continue
+    const left = col.notes[0].x
+    if (col.slice.notes) row(col.notes.slice(0, col.slice.notes.length), left, header, NOTE_W)
+    for (const { y, notes } of rails.get(col.index) ?? []) row(notes, left, y, NOTE_W)
+  }
+  const band = bottom - (nameHeight(scale) + CHAPTER_H + BAND_GAP) / scale
+  for (const chapter of layout.chapters) {
+    if (chapter.notes?.length)
+      row(chapter.notes, chapter.x, band - (SUMMARY_PAD + MARK_R) / scale, chapter.w)
+  }
+  return badges
+}
+
+/** Keep wayfinding labels at their natural size until zoom exceeds 100%.
+ * Detail cards and their bounding boxes still scale together. */
+export function labelScales(k: number) {
+  const label = Math.min(1, k)
+  const card = zoomLevel(k) === "detail" ? 1 : k
+  return { label, card, height: label / card }
+}
+
+export function zoomLevel(k: number) {
+  if (k * CARD_W < MIN_NAME_WIDTH) return "overview"
+  // At 82%, field text is close to ten screen pixels.
+  if (k < 0.82) return "names"
+  return "detail"
+}
+
+/** Header coordinates are relative to the centre of the full slice outline. */
+export function sliceHeader(col: Column, scale: number, outlineRadius: number) {
+  const width = (col.w - 2 * SLICE_INSET) * scale
+  const textX = ((col.cardsW - col.w) * scale) / 2
+  const mark = col.mark && width >= 2 * MARK_R
+  const markX = Math.max(0, (col.w * scale) / 2 - PAD)
+  const room = (col.cardsW - 2 * SLICE_INSET) * scale - SUMMARY_PAD
   return {
-    x: viewport.w / 2 - k * (b.x + b.w / 2),
-    y: viewport.h / 2 - k * (b.y + b.h / 2),
-    k,
+    width,
+    // The label cancels canvas zoom. Its background still follows the slice outline.
+    radius: Math.min(outlineRadius * scale, width / 2),
+    textX,
+    mark,
+    markX,
+    room: mark ? Math.min(room, 2 * (markX - textX - MARK_R - SUMMARY_PAD)) : room,
   }
 }
 
-/** The lanes a scope's slices have a card in. */
+/** Keep the heading inside the visible part of its rule when a chapter scrolls under the lane names. */
+export function chapterBand(
+  { title, x, w }: Chapter,
+  scale: number,
+  measure: Measure,
+  id = "",
+  left = 0,
+  right = Infinity,
+) {
+  const start = Math.max(left, x * scale)
+  const end = Math.min(right, (x + w) * scale)
+  const room = Math.max(0, end - start - 2 * SUMMARY_PAD)
+  const band = { title, x: start + SUMMARY_PAD, room }
+  for (const font of ["chapter", "summary"] as const) {
+    if (measure(title, font) <= room) return { ...band, font, text: title, inset: 0 }
+  }
+  const inset = (room - measure(id, "summary")) / 2
+  return { ...band, text: id, inset, font: id && inset >= 0 ? ("summary" as const) : null }
+}
+
+/** Reserve a readable gutter even when the board is very small. */
+export const gutter = (k: number) => Math.max(104, LABEL_W * k)
+export const nameHeight = (k: number) => (zoomLevel(k) === "names" ? 48 : NAME_H)
+
+export interface View {
+  x: number
+  y: number
+  k: number
+}
+type Viewport = { w: number; h: number }
+
+/** Interpolate the camera itself so text, hit testing and routes all see the displayed scale.
+ * Pull back on long jumps to keep some of the intervening model in view. */
+export function cameraMove(from: View, to: View, { w, h }: Viewport) {
+  const dx = (w / 2 - from.x) / from.k - (w / 2 - to.x) / to.k
+  const dy = (h / 2 - from.y) / from.k - (h / 2 - to.y) / to.k
+  const screens = (Math.hypot(dx, dy) * Math.min(from.k, to.k)) / w
+  const travel = Math.min(1, Math.max(0, (screens - 0.8) / 1.15))
+  return {
+    duration: 300 + travel * 155,
+    at(t: number): View {
+      if (t <= 0) return from
+      if (t >= 1) return to
+      const ease = (1 - travel) * (1 - (1 - t) ** 3) + travel * t * t * (3 - 2 * t)
+      const k = from.k * (to.k / from.k) ** ease
+      const fraction = Math.abs(from.k - to.k) < 1e-6 ? ease : (k - from.k) / (to.k - from.k)
+      const pull = 1 - 0.48 * travel * Math.sin(Math.PI * ease) ** 2
+      return {
+        x: w / 2 + (from.x + (to.x - from.x) * fraction - w / 2) * pull,
+        y: h / 2 + (from.y + (to.y - from.y) * fraction - h / 2) * pull,
+        k: k * pull,
+      }
+    },
+  }
+}
+
+/** Only expand the frame for links crossing a slice boundary. Keep all bends in view. */
+function connectionFrame(layout: Layout, card: Box) {
+  const edges = layout.edges.filter((edge) => touches(edge, card.id))
+  const ids = new Set(edges.flatMap((e) => [e.from, e.to]))
+  const cards = layout.boxes.filter((b) => ids.has(b.id))
+  if (!cards.some((b) => b.column !== card.column)) return
+  const xs = cards.flatMap((b) => [b.x, b.x + b.w])
+  for (const edge of edges) for (const [x] of edge.points) xs.push(x)
+  const x = Math.min(...xs)
+  return { cards, x, w: Math.max(...xs) - x }
+}
+
+function readable(box: Box, k: number, measure: Measure) {
+  if (k * box.w < MIN_NAME_WIDTH) return false
+  const title = zoomLevel(k) === "detail" ? box.title : summaryTitle(box, k, measure).title
+  return !title.at(-1)?.endsWith("…")
+}
+
+/** Centre the selection, leaving room on the left for pinned lane labels.
+ * The whole board already includes them and starts at most at actual size. */
+export function fitTo(
+  layout: Layout,
+  scope: Scope | null,
+  viewport: Viewport,
+  measure: Measure,
+): View | undefined {
+  const b = scope ? bounds(layout, scope) : { x: 0, y: 0, w: layout.width, h: layout.height }
+  if (!b) return undefined
+  const margin = Math.min(FIT_MARGIN, viewport.w / 4, viewport.h / 4)
+  const width = viewport.w - 2 * margin
+  const height = viewport.h - 2 * margin
+  // Full model bounds already include the lane names. A selection needs
+  // space to their right, even when the labels have stopped shrinking.
+  const widthFit = (w: number) =>
+    Math.min(width / (w + LABEL_W), Math.max(width / 2, width - gutter(0)) / Math.max(1, w))
+  const content = scope ? b.w : b.w - LABEL_W
+  const k = Math.min(scope ? MAX_ZOOM : 1, height / b.h, widthFit(content))
+
+  const card = boxOf(layout, scope)
+  const frame = card && connectionFrame(layout, card)
+  if (frame) {
+    const scale = Math.min(1, widthFit(frame.w), height / layout.height)
+    if (frame.cards.every((box) => readable(box, scale, measure))) {
+      return {
+        x: (viewport.w + gutter(scale)) / 2 - scale * (frame.x + frame.w / 2),
+        y: (viewport.h - layout.height * scale) / 2,
+        k: scale,
+      }
+    }
+  }
+  // A distant connection must never make the selected card unreadable.
+  if (card && zoomLevel(k) !== "detail") {
+    const scale = Math.min(1, widthFit(card.w), height / card.h)
+    return {
+      x: (viewport.w + gutter(scale)) / 2 - scale * (card.x + card.w / 2),
+      y: viewport.h / 2 - scale * (card.y + card.h / 2),
+      k: scale,
+    }
+  }
+
+  // The heading is anchored to the first lane. Allow it to grow upwards.
+  const band = scope && "column" in scope ? 0 : CHAPTER_H + BAND_GAP
+  const header = band + nameHeight(k)
+  const drawing = b.h - band - NAME_H
+  const scale =
+    zoomLevel(k) === "detail"
+      ? k
+      : Math.min(k, Math.max(height / 2, height - header) / Math.max(1, drawing))
+  const extra =
+    zoomLevel(scale) === "detail" ? 0 : band + nameHeight(scale) - (band + NAME_H) * scale
+  const centered = (viewport.w + (scope ? gutter(scale) : 0)) / 2 - scale * (b.x + b.w / 2)
+  const left = scope ? b.x : LABEL_W
+  return {
+    x: Math.max(centered, margin + gutter(scale) - scale * left),
+    y: (viewport.h + extra) / 2 - scale * (b.y + b.h / 2),
+    k: scale,
+  }
+}
+
+/** Keep incoming events' lanes legible even when their cards are offscreen. */
 export function usedLanes(layout: Layout, scope: Scope): Set<string> {
-  const inside = new Set(scoped(layout, scope).columns.map((c) => c.index))
-  const cards = layout.boxes.filter((b) => inside.has(b.column))
+  const { cards, streams } = scoped(layout, scope)
   return new Set(
-    layout.rows.filter((r) => cards.some((b) => b.y >= r.y && b.y < r.y + r.h)).map((r) => r.id),
+    layout.rows
+      .filter((r) => streams.has(r) || cards.some((b) => b.y >= r.y && b.y < r.y + r.h))
+      .map((r) => r.id),
   )
 }
 
