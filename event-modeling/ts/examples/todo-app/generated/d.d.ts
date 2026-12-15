@@ -8,7 +8,7 @@ declare module "#em" {
     Calendar: External
     CompleteItem: Command<"CompleteItem", { userId: Field<string>; listId: Field<string>; itemId: Field<string> }>
     CompleteList: Command<"CompleteList", { userId: Field<string>; listId: Field<string> }>
-    CreateList: Command<"CreateList", { userId: Field<string>; listId: Field<string>; name: Field<string> }>
+    CreateList: Command<"CreateList", { userId: Field<string>; name: Field<string> }>
     DeleteItem: Command<"DeleteItem", { listId: Field<string>; itemId: Field<string> }>
     DeleteList: Command<"DeleteList", { userId: Field<string>; listId: Field<string> }>
     Integrations: Chapter

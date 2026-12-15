@@ -158,28 +158,29 @@ below a chapter is in it.
 A state change slice: a user creates a list.
 
 ```ts
-m.command("CreateList", { userId: t.string(), listId: t.string(), name: t.string() })
+m.command("CreateList", { userId: t.string(), name: t.string() })
 m.event("ListCreated", { userId: t.string(), listId: t.string(), name: t.string() }).stream(d.Lists)
 
 const groceries = d.ListCreated({ userId: "u-1", listId: "list-1", name: "Groceries" })
 
 m.slice()
   .command(d.CreateList)
-  .event(d.ListCreated)
+  .event(d.ListCreated, () => ({ listId: m.generate() }))
   .actor(d.User)
   .service(d.TodoService)
   .spec("A user creates a list", {
-    when: d.CreateList({ userId: "u-1", listId: "list-1", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     then: groceries,
   })
   .spec("A second list with the same name is refused", {
     given: groceries,
-    when: d.CreateList({ userId: "u-1", listId: "list-2", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     reject: "list name already exists",
   })
 ```
 
-Every field of `ListCreated` has a namesake in `CreateList`, so it flows on its own. Called with
+`userId` and `name` have a namesake in `CreateList`, so they flow on their own. The handler makes
+the list's id, which `m.generate()` says. Called with
 data, `d.ListCreated` is an example; `groceries` is one, reused below. Each `.spec()` is a
 [specification](#specifications): `then` is what the command records, or `reject` why the handler refuses it.
 
@@ -279,8 +280,7 @@ service TodoService {
 
 message CreateListRequest {
   string user_id = 1;
-  string list_id = 2;
-  string name = 3;
+  string name = 2;
 }
 
 message CreateListResponse {}

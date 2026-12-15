@@ -15,8 +15,7 @@ service TodoService {
 
 message CreateListRequest {
   string user_id = 1;
-  string list_id = 2;
-  string name = 3;
+  string name = 2;
 }
 
 message CreateListResponse {}

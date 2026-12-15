@@ -244,7 +244,7 @@ test("lanes say what they are: the system lane is the automations, and an Extern
 
 test("a screen is a wireframe of its command or its view", () => {
   const create = out.boxes.find((b) => b.kind === "ui" && b.name === "CreateList")
-  assert.deepEqual(create?.form, ["userId", "listId", "name"])
+  assert.deepEqual(create?.form, ["userId", "name"])
   assert.equal(create?.button, "CreateList")
   assert.equal(create?.tables, undefined)
   const list = out.boxes.find((b) => b.kind === "ui" && b.name === "ListTodoLists")
