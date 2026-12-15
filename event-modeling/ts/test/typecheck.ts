@@ -23,6 +23,17 @@ m.screen("Home", [d.TodoList])
 // @ts-expect-error a screen lists views, and CreateList is a command
 m.screen("Home", [d.CreateList])
 
+// A screen's mapping fills the command from the views the screen lists.
+m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Home, (c) => ({ listId: c.TodoList.listId }))
+// @ts-expect-error a screen's mapping reads the views its screen lists, and Lock lists none
+m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Lock, (c) => ({ listId: c.TodoList.listId }))
+// @ts-expect-error a screen's mapping fills the command's fields, and CreateList has no title
+m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Home, (c) => ({ title: c.TodoList.name }))
+// @ts-expect-error a column fits the field it fills: itemCount is a number, and name a string
+m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen(d.Home, (c) => ({ name: c.TodoList.itemCount }))
+// @ts-expect-error a state view's screen takes no mapping
+m.slice().view(d.TodoList).event(d.ListCreated).actor(d.User).screen(d.Home, (c) => ({ listId: c.TodoList.listId }))
+
 // @ts-expect-error "Notes" is a string, not a stream, so a typo cannot make a lane
 m.event("NoteKept", { noteId: t.string() }).stream("Notes")
 

@@ -207,6 +207,7 @@ export const INPUT_H = 22
 export const BUTTON_H = 28
 export const TABLE_H = 52
 export const CAPTION_H = 14
+export const ROW_BUTTON_W = 64
 export const TABLE_PAD = 12
 export const TABLE_MORE_W = 26
 export const STICKY_LINES = 3
@@ -525,6 +526,8 @@ export interface Table {
   fields: string[]
   /** One for a view with no key column, which has one row; otherwise the table shows two. */
   rows?: 1
+  /** The command sent from a row, drawn as a button at the end of each. */
+  button?: string
   /** The columns that fit the card, and how many did not. */
   columns: { name: string; x: number; w: number }[]
   more: number
@@ -838,6 +841,8 @@ export function layout(model: Board, measure: Measure): Layout {
       form?: string[]
       button?: string
       tables?: Element[]
+      /** The command sent from each row of a view's table. */
+      rowButton?: { view: string; text: string }
       /** A screen's notes: its name may be its method's, which a command shares. */
       notes?: Note[]
     } = {},
@@ -861,12 +866,17 @@ export function layout(model: Board, measure: Measure): Layout {
       ...(extra.tables === undefined || extra.tables.length === 0
         ? {}
         : {
-            tables: extra.tables.map((view) => ({
-              name: view.name,
-              fields: view.fields,
-              ...(view.keys.length === 0 && !view.list && { rows: 1 as const }),
-              ...fitColumns(view.fields, CARD_W - 2 * PAD, measure),
-            })),
+            tables: extra.tables.map((view) => {
+              const button = extra.rowButton?.view === view.name ? extra.rowButton.text : undefined
+              const room = CARD_W - 2 * PAD - (button === undefined ? 0 : ROW_BUTTON_W)
+              return {
+                name: view.name,
+                fields: view.fields,
+                ...(view.keys.length === 0 && !view.list && { rows: 1 as const }),
+                ...(button !== undefined && { button }),
+                ...fitColumns(view.fields, room, measure),
+              }
+            }),
           }),
       ...(extra.compact || earlier ? { compact: true } : {}),
       ...(earlier ? { canonical: earlier.id } : {}),
@@ -934,8 +944,14 @@ export function layout(model: Board, measure: Measure): Layout {
     if (s.ui !== undefined) {
       const method = s.ui.slice(slash + 1)
       // The wireframe is the command's form, then a table for each view the screen shows.
-      const commandFields = s.command ? parse(s.command).fields : []
+      const command = s.command ? parse(s.command) : undefined
       const tables = (s.views ?? s.read_models?.slice(0, 1) ?? []).map(parse)
+      // The screen fills some of the command's fields from its views; the actor enters the rest.
+      const fills = (command && s.mapping?.[command.name]) || {}
+      const form = command ? command.fields.filter((f) => !(f in fills)) : (s.context ?? [])
+      // A command filled whole from one view is sent from a row: its button is on each.
+      const from = Object.values(fills).flatMap((f) => ("from" in f ? [f.from.split(".")[0]] : []))
+      const row = form.length === 0 ? tables.find((t) => t.name === from[0])?.name : undefined
       const screenNotes =
         s.screen && !screensNoted.has(s.screen) ? model.notes[s.screen] : undefined
       if (screenNotes && s.screen) screensNoted.add(s.screen)
@@ -945,9 +961,10 @@ export function layout(model: Board, measure: Measure): Layout {
           "ui",
           { name: s.screen ?? method, fields: s.context ?? [], keys: [] },
           {
-            form: s.command ? commandFields : (s.context ?? []),
-            ...(s.command ? { button: parse(s.command).name } : {}),
+            form,
+            ...(command && row === undefined ? { button: command.name } : {}),
             tables,
+            ...(command && row !== undefined && { rowButton: { view: row, text: command.name } }),
             ...(screenNotes && { notes: screenNotes }),
           },
         )

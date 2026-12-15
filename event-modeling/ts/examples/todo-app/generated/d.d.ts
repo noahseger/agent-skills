@@ -22,7 +22,7 @@ declare module "#em" {
     ListDeleted: Event<"ListDeleted", { userId: Field<string>; listId: Field<string> }>
     ListItems: View<"ListItems", { listId: Field<string, string, true>; itemId: Field<string, string, true>; title: Field<string>; done: Field<boolean>; deleted: Field<boolean> }, false, { listId: Field<string> }>
     ListManagement: Chapter
-    ListScreen: Screen
+    ListScreen: Screen<{ ListItems: { listId: Field<string, string, true>; itemId: Field<string, string, true>; title: Field<string>; done: Field<boolean>; deleted: Field<boolean> } }>
     Lists: Stream
     TaskScheduled: ExternalEvent<"TaskScheduled", { userId: Field<string>; listId: Field<string>; itemId: Field<string>; text: Field<string> }>
     TodoList: View<"TodoList", { userId: Field<string, string, true>; listId: Field<string, string, true>; name: Field<string>; itemCount: Field<number>; status: Field<"open" | "completed" | "deleted"> }, false, { userId: Field<string> }>

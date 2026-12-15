@@ -581,7 +581,8 @@ function checkFailed(at: Located, fail: Fail): void {
  * what is not a field says so itself.
  */
 function checkThrown(at: Located, fail: Fail): void {
-  for (const { decl, threw } of [...flows(at.slice), ...at.slice.reads]) {
+  const filled = at.slice.filled ? [at.slice.filled] : []
+  for (const { decl, threw } of [...flows(at.slice), ...at.slice.reads, ...filled]) {
     if (threw === undefined) continue
     const generated = threw.startsWith("m.generate()")
     fail(
@@ -648,7 +649,7 @@ const flows = (slice: SliceData): Flow[] => [
  */
 function checkGenerated({ slice, where }: Located, fail: Fail): void {
   const from = slice.trigger ?? slice.polls
-  for (const { decl, mapping } of flows(slice)) {
+  for (const { decl, mapping } of [...flows(slice), ...(slice.filled ? [slice.filled] : [])]) {
     const name = decl.name ?? ""
     for (const [field, s] of Object.entries(mapping)) {
       const target = `${where}  ${name}: ${field}`

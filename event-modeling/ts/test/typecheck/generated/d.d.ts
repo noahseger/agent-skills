@@ -20,6 +20,7 @@ declare module "#em" {
     CreateList: Command<"CreateList", { listId: Field<string>; name: Field<string> }>
     Drafts: View<"Drafts", { listId: Field<string, string, true>; text: Field<string> }, false, { listId: Field<string> }>
     GameEnded: Event<"GameEnded", { id: Field<string, "uuid">; email: Field<string, "email">; site: Field<string, "url">; day: Field<string, "date">; at: Field<string, "datetime">; takes: Field<string, "duration">; n: Field<number>; i: Field<number>; on: Field<boolean>; side: Field<"white" | "black">; x: Field<"x">; sans: Field<string[]>; rows: Field<({ ply: number })[]>; by: Field<{ id: string }>; clocks: Field<Record<string, number>>; result: Field<{ win: "white" | "black"; draw?: never } | { draw: {}; win?: never }>; note: Field<string | undefined> }>
+    Home: Screen<{ TodoList: { listId: Field<string, string, true>; name: Field<string>; itemCount: Field<number> } }>
     ItemAdded: Event<"ItemAdded", { listId: Field<string>; title: Field<string> }>
     ItemArchived: Event<"ItemArchived", { aggregateId: Field<string, "uuid">; itemId: Field<string, "uuid"> }>
     ItemRepriced: Event<"ItemRepriced", { aggregateId: Field<string, "uuid">; newPrice: Field<number> }>

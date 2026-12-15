@@ -287,6 +287,8 @@ export interface SliceData {
   view?: DeclData
   /** In an automation, mapped from what is before it. */
   command?: Flow
+  /** The command's fields its screen fills from the views it lists; the actor enters the rest. */
+  filled?: Flow
   /** The views the slice queries, in order, each with its filter. */
   reads: Flow[]
   /** How many of `reads` an automation queries before its command: it issues one per row. */

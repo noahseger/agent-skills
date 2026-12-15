@@ -465,6 +465,23 @@ a table for each, under the view's name, in every slice on that screen, below th
 A screen no slice names yet is drawn in a column of its own, where you declare it, so you can lay
 out what an actor sees before any slice is written. It may be declared above its views.
 
+A command's `.screen()` takes a mapping that fills the command from those views; `c` holds each
+view the screen lists, by name:
+
+```ts
+m.slice()
+  .command(d.DeleteItem)
+  .event(d.ItemDeleted)
+  .actor(d.User)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
+```
+
+The actor enters every field the mapping leaves out, so the form draws an input for each. Nothing
+is filled by name: a field a view also has is still an input until the mapping sets it. A command
+filled whole from one view is sent from a row, and its button is drawn on each row of that table.
+A value the screen makes itself, such as an id the client mints, is `m.generate()`, and a constant
+is `t.literal()`; neither is an input.
+
 The command heads a slice's column, and the view a state view's. Pass a name,
 `m.slice("StartList")`, only when that heading would say the wrong thing. The service method
 also takes the command's name; to use another, pass it:
@@ -702,6 +719,7 @@ The compiler catches:
 | an automation's command | The handler sees only the command: from `.command()` on, what starts the automation and the rows queried before it no longer flow. |
 | `.query()` | The filter names columns of the view, each from a field before the step that fits it. |
 | `m.screen()` | Its list takes only views, each as `d.Name`. |
+| `.screen()` | A command's mapping reads only the views its screen lists, and sets only the command's fields, each from a column that fits it. A state view's takes none. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
 | `.key()` | Only a view's field takes it. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
@@ -758,14 +776,14 @@ Naming is yours: nothing checks the conventions above.
 | an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view or a screen in a `STATE_VIEW` |
 | a command, event, view | an `Element` of type `COMMAND`, `EVENT`, `READMODEL`, in each slice that uses it, with `fields` and `dependencies` along the slice's arrows |
 | an automation's gear | an `AUTOMATION` element in `processors`, named after the slice: what starts it points at it, it points at the command |
-| a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are the command's, or a state view's `.context()` |
+| a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are those of the command the actor enters, or a state view's `.context()` |
 | `.service()` | `service` and `apiEndpoint` on the command, or on the view a state view shows |
 | a stream | each event's `aggregate`, and the slice's `aggregates`: the streams it records into. A slice that records nothing names none |
 | an actor | the slice's `actors`. An admin carries the tag `admin`, a machine of ours `system`. An automation's, or a state view's no one sees, is the system actor that runs it |
 | fields | the element's `fields`: their JSON Schema, as [Fields](#fields) says, less `$schema`, a `pattern` beside a `format`, and an integer's safe-integer bounds. An event's also have `timestamp`, which it doesn't declare, marked `"implicit": true`; the viewer draws an implicit field only where a mapping reads it |
 | `.key()` | the element's `key` |
 | a list view | its `fields` are an array's JSON Schema, with the row's fields as its `items` |
-| a mapping | the slice's `mappings`, by the element of the step it is on, then by field: the source field's name, `= ` and a JSON value, or `generate(<inputs>)`. A field from a queried row, by name too, is `View(filter columns).column`, as `CartsWithProducts(productId).aggregateId`; of a view queried twice, the row before the step. A state view's are on its events, and set the view's columns |
+| a mapping | the slice's `mappings`, by the element of the step it is on, then by field: the source field's name, `= ` and a JSON value, or `generate(<inputs>)`. A field from a queried row, by name too, is `View(filter columns).column`, as `CartsWithProducts(productId).aggregateId`; of a view queried twice, the row before the step. A command field its screen fills is on the command, as `View.column`, such as `ListItems.itemId`. A state view's are on its events, and set the view's columns |
 | a note | a `comments` entry on its element, or on its slice: `description` is the text, `kind` is `critical`, `question` or `info`. The viewer reads another tool's element `description`, and a comment with no `kind`, as info |
 | a specification | a `Specification`: `given`, `when` and `then` steps, each an example in `examples`. A `reject` is a `SPEC_ERROR` step titled with the reason. A string in `then` is a `SPEC_DESCRIPTION` step titled with it. A state view's context values are a `SPEC_COMMAND` step titled with its screen, the one a reader asks from, as an actor sends a command from one. One that says nothing happens has no `when` and no `then` steps |
 

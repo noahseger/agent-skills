@@ -409,6 +409,17 @@ function sliceOf(
       return Object.keys(mapping).length > 0 ? [[f.decl.name ?? "", mapping]] : []
     },
   )
+  // What the screen fills of the command, each from a view it lists.
+  if (command && slice.filled)
+    steps.push([
+      command.decl.name ?? "",
+      Object.fromEntries(
+        Object.entries(slice.filled.mapping).map(([field, source]) => [
+          field,
+          "from" in source ? `${source.decl?.name}.${source.from}` : sourceOf(source),
+        ]),
+      ),
+    ])
   const processor: SpecElement | undefined =
     trigger || polls
       ? {
@@ -419,7 +430,12 @@ function sliceOf(
           dependencies: [],
         }
       : undefined
-  // An actor sees the slice on a screen: the command's form, or the view's context.
+  // An actor sees the slice on a screen: the command's fields the actor enters, or the view's context.
+  const entered = Object.fromEntries(
+    Object.entries(command?.decl.fields ?? {}).filter(
+      ([f]) => !(f in (slice.filled?.mapping ?? {})),
+    ),
+  )
   const asked = slice.screen?.name ?? method
   const screen: SpecElement | undefined =
     slice.actors.length > 0
@@ -427,7 +443,7 @@ function sliceOf(
           id: idOf("SCREEN", asked),
           title: asked,
           type: "SCREEN",
-          fields: command ? fieldsOf(command.decl.fields) : fieldsOf(slice.context ?? {}),
+          fields: command ? fieldsOf(entered) : fieldsOf(slice.context ?? {}),
           dependencies: [],
           ...commented(slice.screen?.notes),
         }

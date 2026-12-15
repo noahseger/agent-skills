@@ -98,7 +98,7 @@ m.slice()
   .command(d.CompleteItem)
   .event(d.ItemCompleted)
   .actor(d.User)
-  .screen(d.ListScreen)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
   .service(d.TodoService)
   .spec("User completes an item", {
     given: milk,
@@ -110,7 +110,7 @@ m.slice()
   .command(d.DeleteItem)
   .event(d.ItemDeleted)
   .actor(d.User)
-  .screen(d.ListScreen)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
   .service(d.TodoService)
   .spec("User deletes an item from a list", {
     given: milk,

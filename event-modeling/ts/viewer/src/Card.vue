@@ -11,6 +11,7 @@ import {
   KIND,
   markAt,
   PAD,
+  ROW_BUTTON_W,
   TABLE_PAD,
   TITLE_LINE,
 } from "./layout.ts"
@@ -79,7 +80,16 @@ const keyW = measure("KEY", "tag") + 6
           rx="2"
         />
       </template>
-      <text v-if="table.more" class="more" text-anchor="end" :x="box.w - 28" :y="11">
+      <g
+        v-for="r in table.button === undefined ? 0 : (table.rows ?? 2)"
+        :key="`b${r}`"
+        class="row-button"
+        :transform="`translate(${box.w - 2 * PAD - ROW_BUTTON_W + 2} ${16 + (r - 1) * 14 + 2})`"
+      >
+        <rect :width="ROW_BUTTON_W - 2" height="10" rx="3" />
+        <Fit text-anchor="middle" :text="table.button ?? ''" :room="ROW_BUTTON_W - 8" font="table" :x="(ROW_BUTTON_W - 2) / 2" :y="7.5" />
+      </g>
+      <text v-if="table.more" class="more" text-anchor="end" :x="box.w - 28 - (table.button === undefined ? 0 : ROW_BUTTON_W)" :y="11">
         +{{ table.more }}
       </text>
       </g>

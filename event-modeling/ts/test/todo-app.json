@@ -600,18 +600,10 @@
             "properties": {
               "userId": {
                 "type": "string"
-              },
-              "listId": {
-                "type": "string"
-              },
-              "itemId": {
-                "type": "string"
               }
             },
             "required": [
-              "userId",
-              "listId",
-              "itemId"
+              "userId"
             ]
           },
           "dependencies": [
@@ -683,6 +675,12 @@
           "linkedId": "complete-item"
         }
       ],
+      "mappings": {
+        "CompleteItem": {
+          "listId": "ListItems.listId",
+          "itemId": "ListItems.itemId"
+        }
+      },
       "actors": [
         {
           "name": "User",
@@ -782,18 +780,7 @@
           "type": "SCREEN",
           "fields": {
             "type": "object",
-            "properties": {
-              "listId": {
-                "type": "string"
-              },
-              "itemId": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "listId",
-              "itemId"
-            ]
+            "properties": {}
           },
           "dependencies": [
             {
@@ -862,6 +849,12 @@
           "linkedId": "delete-item"
         }
       ],
+      "mappings": {
+        "DeleteItem": {
+          "listId": "ListItems.listId",
+          "itemId": "ListItems.itemId"
+        }
+      },
       "actors": [
         {
           "name": "User",

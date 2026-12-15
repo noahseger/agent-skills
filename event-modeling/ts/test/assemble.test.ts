@@ -1419,6 +1419,49 @@ test("a state view on a screen that lists other views and not its own is an erro
   )
 })
 
+test("a screen fills a command's fields from its views: the form asks the rest, and one filled whole is a button on each row", () => {
+  type Row = { Table: { id: unknown; name: unknown } }
+  const drawn = (fill: (c: Row) => object) => {
+    fixture()
+    m.screen("Lock", [d.Table])
+    const json = assembled([create().screen(d.Lock, fill), view().screen(d.Lock)])
+    const screen = layout(json).boxes.find((b) => b.kind === "ui")
+    return {
+      mapping: json.chapters[0]?.slices[0]?.mapping?.Create,
+      form: screen?.form,
+      button: screen?.button,
+      onRows: screen?.tables?.map((t) => t.button),
+    }
+  }
+  assert.deepEqual(
+    drawn((c) => ({ id: c.Table.id })),
+    {
+      mapping: { id: { from: "Table.id" } },
+      form: ["name"],
+      button: "Create",
+      onRows: [undefined],
+    },
+  )
+  assert.deepEqual(
+    drawn((c) => ({ id: c.Table.id, name: c.Table.name })),
+    {
+      mapping: { id: { from: "Table.id" }, name: { from: "Table.name" } },
+      form: [],
+      button: undefined,
+      onRows: ["Create"],
+    },
+  )
+  // The screen makes an id itself, as a client that mints one does: no one enters it.
+  assert.deepEqual(
+    drawn(() => ({ id: m.generate() })),
+    { mapping: { id: { generate: [] } }, form: ["name"], button: "Create", onRows: [undefined] },
+  )
+  assert.throws(
+    () => drawn(() => ({ id: "list-1" })),
+    /Create: id is computed in the mapping\. Set it to a source field, a t\.literal\(\), or m\.generate\(\)/,
+  )
+})
+
 test("a screen no slice names yet is drawn in a column of its own, with the views it lists", () => {
   fixture()
   m.screen("Home", [d.Table])

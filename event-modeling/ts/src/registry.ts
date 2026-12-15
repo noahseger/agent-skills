@@ -134,6 +134,13 @@ function typeOf(name: string, data: Exported, context: Fields | undefined): stri
       return `View<${named}, ${fieldsOf(data.fields)}, ${data.list === true}${context ? `, ${fieldsOf(context)}` : ""}>`
     case "actor":
       return data.icon === "system" ? "SystemActor" : "Actor"
+    case "screen": {
+      const views = data.views.flatMap((view) => {
+        const shown = REGISTRY.get(view)?.data
+        return shown?.kind === "view" ? [`${key(view)}: ${fieldsOf(shown.fields)}`] : []
+      })
+      return views.length > 0 ? `Screen<{ ${views.join("; ")} }>` : "Screen"
+    }
     case "model":
       return "never"
     default:

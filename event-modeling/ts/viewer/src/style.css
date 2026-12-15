@@ -699,6 +699,15 @@ svg .chapter {
   fill: var(--muted);
 }
 
+.card .table .row-button rect {
+  fill: var(--accent);
+}
+
+.card .table .row-button text {
+  font: var(--font-table);
+  fill: #ffffff;
+}
+
 .card .table line {
   stroke: var(--line);
 }
