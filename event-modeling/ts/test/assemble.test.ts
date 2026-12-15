@@ -1384,6 +1384,54 @@ test("slices on one screen draw it, titled with its name, in the actor's lane", 
   )
 })
 
+test("a screen draws a table for each view it lists, in every slice on it", () => {
+  fixture()
+  m.screen("Lock", [d.Table])
+  const json = assembled([create().screen(d.Lock), view().screen(d.Lock)])
+  const screens = layout(json).boxes.filter((b) => b.kind === "ui")
+  assert.deepEqual(
+    screens.map((b) => [b.name, b.button, b.tables?.map((t) => t.name)]),
+    [
+      ["Lock", "Create", ["Table"]],
+      ["Lock", undefined, ["Table"]],
+    ],
+  )
+})
+
+test("a state view on a screen that lists other views and not its own is an error", () => {
+  fixture()
+  m.view("Other", { id: t.string().key() })
+  m.screen("Lock", [d.Other])
+  create()
+  view().screen(d.Lock)
+  const json = assembleModules([{ default: m.model("x") }], { partial: true })
+  assert.deepEqual(
+    json.messages?.filter((m) => m.kind === "error"),
+    [
+      {
+        kind: "error",
+        message:
+          'Ch › Table  Lock: doesn\'t list Table. Add it: m.screen("Lock", [d.Other, d.Table]).',
+        element: "Lock",
+        slice: "table",
+      },
+    ],
+  )
+})
+
+test("a screen no slice names yet is drawn in a column of its own, with the views it lists", () => {
+  fixture()
+  m.screen("Home", [d.Table])
+  const json = assembled([create(), view()])
+  const out = layout(json)
+  const home = out.boxes.find((b) => b.kind === "ui" && b.name === "Home")
+  assert.deepEqual(
+    home?.tables?.map((t) => [t.name, t.fields]),
+    [["Table", ["id", "name"]]],
+  )
+  assert.equal(out.columns[home?.column ?? -1]?.label, "Home")
+})
+
 test("a screen no one sees is a warning, and one no slice names is storming, with nothing to do", () => {
   fixture()
   m.screen("Lock")

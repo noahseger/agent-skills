@@ -692,6 +692,7 @@ svg .chapter {
   fill: #f1f5f9;
 }
 
+.card .table .caption,
 .card .table .col,
 .card .table .more {
   font: var(--font-table);

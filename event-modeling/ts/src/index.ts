@@ -324,9 +324,10 @@ function service(name: string, pkg: string): Noted {
   return noting(declare(name, { kind: "service", pkg } as ServiceData))
 }
 
-/** What an actor sees a slice on. Several slices can share one. */
-function screen(name: string): Noted {
-  return noting(declare(name, { kind: "screen" } as ScreenData))
+/** What an actor sees a slice on, and the views it shows. Several slices can share one. */
+function screen(name: string, views: readonly View[] = []): Noted {
+  const shown = views.map((v) => (v as unknown as { name: string }).name)
+  return noting(declare(name, { kind: "screen", views: shown } as ScreenData))
 }
 
 let streams = 0

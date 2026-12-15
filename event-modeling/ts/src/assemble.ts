@@ -438,7 +438,10 @@ function storyOf(
     ),
     ...unchaptered.map((column) => ({ column, rank: undefined, written: 0, at: first(column) })),
     ...loose.flatMap((column) =>
-      column.kind === "event" || column.kind === "command" || column.kind === "view"
+      column.kind === "event" ||
+      column.kind === "command" ||
+      column.kind === "view" ||
+      column.kind === "screen"
         ? [{ column, rank: undefined, written: 0, at: at(column) }]
         : [],
     ),
@@ -898,13 +901,23 @@ function checkSpecs({ slice, where }: Located, fail: Fail): void {
   }
 }
 
-/** A screen is drawn in its actors' lanes. */
+/** A screen is drawn in its actors' lanes, and shows the views it lists. */
 function checkSeen(at: Located, fail: Fail): void {
   const { screen, actors, id } = at.slice
   if (screen && actors.length === 0)
     fail(
       warning({
         message: `${lead(screen.name, at)}: no one sees it. Add .actor() for who does.`,
+        element: screen.name ?? "",
+        slice: id ?? "",
+      }),
+    )
+  // A screen that lists its views says all it shows, so a state view on it is one of them.
+  const view = at.slice.view?.name ?? ""
+  if (screen && view && screen.views.length > 0 && !screen.views.includes(view))
+    fail(
+      error({
+        message: `${lead(screen.name, at)}: doesn't list ${view}. Add it: m.screen("${screen.name}", [${[...screen.views, view].map((v) => `d.${v}`).join(", ")}]).`,
         element: screen.name ?? "",
         slice: id ?? "",
       }),

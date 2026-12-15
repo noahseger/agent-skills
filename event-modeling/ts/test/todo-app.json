@@ -352,6 +352,12 @@
               "type": "OUTBOUND",
               "title": "AddItem",
               "elementType": "COMMAND"
+            },
+            {
+              "id": "list-items:readmodel:list-items",
+              "type": "INBOUND",
+              "title": "ListItems",
+              "elementType": "READMODEL"
             }
           ]
         }
@@ -614,6 +620,12 @@
               "type": "OUTBOUND",
               "title": "CompleteItem",
               "elementType": "COMMAND"
+            },
+            {
+              "id": "list-items:readmodel:list-items",
+              "type": "INBOUND",
+              "title": "ListItems",
+              "elementType": "READMODEL"
             }
           ]
         }
@@ -789,6 +801,12 @@
               "type": "OUTBOUND",
               "title": "DeleteItem",
               "elementType": "COMMAND"
+            },
+            {
+              "id": "list-items:readmodel:list-items",
+              "type": "INBOUND",
+              "title": "ListItems",
+              "elementType": "READMODEL"
             }
           ]
         }

@@ -77,15 +77,10 @@ export interface Box {
   notes?: Sticky[]
   /** The strongest message about the element in its slice. */
   mark?: Mark
-  /** A screen's wireframe: the inputs it collects, the button it presses, the table it shows. */
+  /** A screen's wireframe: the inputs it collects, the button it presses, a table for each view it shows. */
   form?: string[]
   button?: string
-  table?: string[]
-  /** One for the table of a view with no key column, which has one row; otherwise the table shows two. */
-  tableRows?: 1
-  /** The columns of `table` that fit the card, and how many did not. */
-  tableColumns?: { name: string; x: number; w: number }[]
-  tableMore?: number
+  tables?: Table[]
   column: number
   x: number
   y: number
@@ -211,6 +206,7 @@ export const FAN = 8
 export const INPUT_H = 22
 export const BUTTON_H = 28
 export const TABLE_H = 52
+export const CAPTION_H = 14
 export const TABLE_PAD = 12
 export const TABLE_MORE_W = 26
 export const STICKY_LINES = 3
@@ -467,10 +463,10 @@ export interface Face {
   detail?: number
   /** Each field and its baseline. */
   fields: { text: string; y: number }[]
-  /** A screen's wireframe: each input and its top, its button's top, its table's. */
+  /** A screen's wireframe: each input and its top, its button's top, each table's. */
   inputs: { text: string; y: number }[]
   button?: number
-  table?: number
+  tables: number[]
   h: number
 }
 
@@ -480,10 +476,7 @@ export interface Face {
  * line. `Card.vue` draws by this and every card is sized by it, so no line goes uncounted.
  */
 export function face(
-  box: Pick<
-    Box,
-    "kind" | "title" | "fields" | "detail" | "compact" | "form" | "button" | "table" | "tableRows"
-  >,
+  box: Pick<Box, "kind" | "title" | "fields" | "detail" | "compact" | "form" | "button" | "tables">,
 ): Face {
   const drop = titleDrop(box)
   const ui = !box.compact && box.kind === "ui"
@@ -491,7 +484,7 @@ export function face(
   const fields = box.compact || ui ? [] : box.fields
   if (!ui && fields.length === 0 && detail === undefined) {
     const h = (box.compact ? COMPACT_H : TITLE_H + 6) + drop
-    return { title: (h - drop) / 2 + 4.5, fields: [], inputs: [], h }
+    return { title: (h - drop) / 2 + 4.5, fields: [], inputs: [], tables: [], h }
   }
   const top = TITLE_H + drop
   const body = top + (detail === undefined ? 0 : 14)
@@ -502,6 +495,7 @@ export function face(
       ...lines,
       fields: at,
       inputs: [],
+      tables: [],
       h: body + fields.length * FIELD_H + (fields.length > 0 ? 10 : 6),
     }
   }
@@ -510,16 +504,30 @@ export function face(
   let y = body + 4 + form.length * INPUT_H
   const button = box.button === undefined ? undefined : y
   if (button !== undefined) y += BUTTON_H
-  const table = box.table === undefined ? undefined : y
-  if (table !== undefined) y += TABLE_H
+  const tables = (box.tables ?? []).map(() => {
+    const top = y
+    y += CAPTION_H + TABLE_H
+    return top
+  })
   return {
     ...lines,
     fields: [],
     inputs,
     ...(button !== undefined && { button }),
-    ...(table !== undefined && { table }),
+    tables,
     h: y + 6,
   }
+}
+
+/** A view on a screen: its name over its columns and rows. */
+export interface Table {
+  name: string
+  fields: string[]
+  /** One for a view with no key column, which has one row; otherwise the table shows two. */
+  rows?: 1
+  /** The columns that fit the card, and how many did not. */
+  columns: { name: string; x: number; w: number }[]
+  more: number
 }
 
 type Rect = Pick<Box, "x" | "y" | "w" | "h">
@@ -829,8 +837,7 @@ export function layout(model: Board, measure: Measure): Layout {
       reference?: boolean
       form?: string[]
       button?: string
-      table?: string[]
-      tableRows?: 1
+      tables?: Element[]
       /** A screen's notes: its name may be its method's, which a command shares. */
       notes?: Note[]
     } = {},
@@ -851,13 +858,15 @@ export function layout(model: Board, measure: Measure): Layout {
       ...(extra.detail === undefined || extra.compact || earlier ? {} : { detail: extra.detail }),
       ...(extra.form === undefined ? {} : { form: extra.form }),
       ...(extra.button === undefined ? {} : { button: extra.button }),
-      ...(extra.table === undefined
+      ...(extra.tables === undefined || extra.tables.length === 0
         ? {}
         : {
-            table: extra.table,
-            ...(extra.tableRows && { tableRows: extra.tableRows }),
-            tableColumns: fitColumns(extra.table, CARD_W - 2 * PAD, measure).columns,
-            tableMore: fitColumns(extra.table, CARD_W - 2 * PAD, measure).more,
+            tables: extra.tables.map((view) => ({
+              name: view.name,
+              fields: view.fields,
+              ...(view.keys.length === 0 && !view.list && { rows: 1 as const }),
+              ...fitColumns(view.fields, CARD_W - 2 * PAD, measure),
+            })),
           }),
       ...(extra.compact || earlier ? { compact: true } : {}),
       ...(earlier ? { canonical: earlier.id } : {}),
@@ -922,12 +931,11 @@ export function layout(model: Board, measure: Measure): Layout {
     const slash = s.ui?.indexOf("/") ?? -1
     const service = s.ui && slash >= 0 ? { detail: s.ui.slice(0, slash) } : {}
     // A screen in each actor's lane.
-    if (s.ui) {
+    if (s.ui !== undefined) {
       const method = s.ui.slice(slash + 1)
-      // The wireframe is the command's form or the view's table.
+      // The wireframe is the command's form, then a table for each view the screen shows.
       const commandFields = s.command ? parse(s.command).fields : []
-      const view = s.read_models?.[0] ? parse(s.read_models[0]) : undefined
-      const one = view !== undefined && view.keys.length === 0 && !view.list
+      const tables = (s.views ?? s.read_models?.slice(0, 1) ?? []).map(parse)
       const screenNotes =
         s.screen && !screensNoted.has(s.screen) ? model.notes[s.screen] : undefined
       if (screenNotes && s.screen) screensNoted.add(s.screen)
@@ -939,8 +947,7 @@ export function layout(model: Board, measure: Measure): Layout {
           {
             form: s.command ? commandFields : (s.context ?? []),
             ...(s.command ? { button: parse(s.command).name } : {}),
-            ...(view === undefined ? {} : { table: view.fields }),
-            ...(one && { tableRows: 1 as const }),
+            tables,
             ...(screenNotes && { notes: screenNotes }),
           },
         )

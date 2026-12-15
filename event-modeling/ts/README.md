@@ -458,7 +458,12 @@ Interaction. To
 say which screen the actor is on, declare it once, `m.screen("LockScreen")`, and name
 it: `.screen(d.LockScreen)`. The card's title is then the screen's name, and several slices can
 share one. The slice's actors see its screen, so a slice with a screen and no actor is a warning, and the
-diagram draws neither its screen nor a screen no slice names.
+diagram does not draw its screen.
+
+A screen can list the views it shows: `m.screen("ListScreen", [d.ListItems])`. Its card then draws
+a table for each, under the view's name, in every slice on that screen, below the slice's own form.
+A screen no slice names yet is drawn in a column of its own, where you declare it, so you can lay
+out what an actor sees before any slice is written. It may be declared above its views.
 
 The command heads a slice's column, and the view a state view's. Pass a name,
 `m.slice("StartList")`, only when that heading would say the wrong thing. The service method
@@ -696,6 +701,7 @@ The compiler catches:
 | a step's command or event | Its mapping must set every field no step before it carries, or mark it `m.generate()`, unless the field is optional. The error names the fields. |
 | an automation's command | The handler sees only the command: from `.command()` on, what starts the automation and the rows queried before it no longer flow. |
 | `.query()` | The filter names columns of the view, each from a field before the step that fits it. |
+| `m.screen()` | Its list takes only views, each as `d.Name`. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
 | `.key()` | Only a view's field takes it. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
@@ -724,6 +730,7 @@ source`, under the element's name.
 | A state view's event that lacks one of the view's key columns | Its step checks that its fields fit the view's, not that it carries the view's key columns. |
 | An event nothing consumes: no `.automation()`, no state view, no `given`; for an external event no slice produces, no `.translation()` | Whether anything uses a declaration is not a type. |
 | An event something consumes that no slice records; a view nothing reads or builds | Same. |
+| A state view on a screen that lists other views and not its own | The screen and the state view can be in different modules. |
 | A field with no value, in a model the compiler did not check | `em json` runs the model without `tsc`. |
 | Two slices claiming one service method; a slice without a service claims none | A union of literal types dedupes rather than counts. |
 | A chapter no slice joins, or a stream no event joins | Whether anything uses a value is not a type. |
@@ -748,7 +755,7 @@ Naming is yours: nothing checks the conventions above.
 |---|---|
 | a slice | a `Slice`, in story order, with `index` and an `id` no other slice has: its heading, lowercase and hyphenated, numbered from the second slice with that heading. A state change is `STATE_CHANGE`; an `.automation()` is `AUTOMATION`; a `.translation()` is `TRANSLATION`; a state view is `STATE_VIEW`, the spec's pattern of events in, view out, to the screen |
 | a chapter | the slice's `context`. A slice in no chapter has none |
-| an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view in a `STATE_VIEW` |
+| an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view or a screen in a `STATE_VIEW` |
 | a command, event, view | an `Element` of type `COMMAND`, `EVENT`, `READMODEL`, in each slice that uses it, with `fields` and `dependencies` along the slice's arrows |
 | an automation's gear | an `AUTOMATION` element in `processors`, named after the slice: what starts it points at it, it points at the command |
 | a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are the command's, or a state view's `.context()` |
@@ -772,6 +779,7 @@ schema has, as follows; a model you write by hand can do the same, and the viewe
 | what an event of ours keeps from the external event a call gets back | the external event pointing at it |
 | outcomes that are alternatives | no field: a command's outbound events are what it can record, and each specification's `then` says which it did |
 | what a slice queries | the view pointing at the command; one pointing at the processor is the view the automation polls |
+| the views a screen lists | each view pointing at the screen, by the `id` it has in the slice that builds it; the slice holds only its own view |
 
 The top level holds only `slices`, so the rest travels beside the JSON, only to the viewer: the
 model's name and description; the chapters, with their notes, and the streams, in the order

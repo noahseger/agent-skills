@@ -16,6 +16,7 @@ import {
   type NoteKind,
   origin,
   recorded,
+  type ScreenData,
   type SliceData,
   type Source,
   slug,
@@ -247,7 +248,8 @@ export function toFeed({
     return undefined
   }
   const chapterOf = new Map(chapters.flatMap((c) => c.slices.map((s) => [s, c.name] as const)))
-  const chapterOfDecl = (d: DeclData) => chapters.find((c) => c.name === d.chapter?.name)?.name
+  const chapterOfDecl = (d: DeclData | ScreenData) =>
+    chapters.find((c) => c.name === d.chapter?.name)?.name
   // A lane comes where the story first uses it; one no slice uses comes after, as declared.
   const used = story.flatMap((c) => ("kind" in c ? [] : c.events.map((f) => streamOf(f.decl))))
   const first = (lane: string) => (used.includes(lane) ? used.indexOf(lane) : used.length)
@@ -255,15 +257,28 @@ export function toFeed({
   const systems = externals.map((name) => ({ name, authRequired: false, tags: ["external"] }))
   // A column of its own takes an id no slice has.
   const ids = new Set(story.flatMap((c) => ("kind" in c ? [] : [c.id ?? ""])))
-  const idOf = (d: DeclData) => unique(slug(d.name ?? ""), ids)
+  const columnIds = story.map((c) => ("kind" in c ? unique(slug(c.name ?? ""), ids) : (c.id ?? "")))
+  // A screen points at each view it shows, where a slice builds it, or else where it first stands.
+  const shown = (view: string): Dependency => {
+    const built = story.findIndex((c) => !("kind" in c) && c.view?.name === view)
+    const stands = story.findIndex((c) =>
+      "kind" in c
+        ? c.name === view
+        : c.polls?.name === view || c.reads.some((q) => q.decl.name === view),
+    )
+    const id = `${columnIds[built >= 0 ? built : stands] ?? ""}:readmodel:${slug(view)}`
+    return { id, type: "INBOUND", title: view, elementType: "READMODEL" }
+  }
   return {
     name: model.name,
     ...(model.description !== "" && { description: model.description }),
     model: {
       slices: story.map((c, index) =>
-        "kind" in c
-          ? alone(c, index, idOf(c), chapterOfDecl(c), streamOf)
-          : sliceOf(c, index, chapterOf.get(c), streamOf),
+        !("kind" in c)
+          ? sliceOf(c, index, chapterOf.get(c), streamOf, shown)
+          : c.kind === "screen"
+            ? screenAlone(c, index, columnIds[index] ?? "", chapterOfDecl(c), shown)
+            : alone(c, index, columnIds[index] ?? "", chapterOfDecl(c), streamOf),
       ),
     },
     chapters: chapters.map(({ name, notes }) => ({ name, ...commented(notes) })),
@@ -299,6 +314,39 @@ function alone(
   }
 }
 
+/** A screen in no slice, as a slice of its own that holds only it, pointed at by the views it shows. */
+function screenAlone(
+  decl: ScreenData,
+  index: number,
+  id: string,
+  context: string | undefined,
+  shown: (view: string) => Dependency,
+): SpecSlice {
+  const name = decl.name ?? ""
+  const screen: SpecElement = {
+    id: `${id}:screen:${slug(name)}`,
+    title: name,
+    type: "SCREEN",
+    fields: fieldsOf({}),
+    dependencies: decl.views.map(shown),
+    ...commented(decl.notes),
+  }
+  return {
+    id,
+    index,
+    title: name,
+    ...(context !== undefined && { context }),
+    sliceType: "STATE_VIEW",
+    commands: [],
+    events: [],
+    readmodels: [],
+    screens: [screen],
+    processors: [],
+    tables: [],
+    specifications: [],
+  }
+}
+
 /** The messages as the feed carries them: `errors` and `warnings`, each only when there are some. */
 export function kinds(messages: readonly Message[]): Pick<Feed, "errors" | "warnings"> {
   const errors = messages.filter((m) => m.kind === "error")
@@ -311,6 +359,7 @@ function sliceOf(
   index: number,
   context: string | undefined,
   streamOf: (d: DeclData) => string | undefined,
+  shown: (view: string) => Dependency,
 ): SpecSlice {
   const name = slice.name ?? ""
   const id = slice.id ?? ""
@@ -397,7 +446,11 @@ function sliceOf(
       if (got.decl.external && taken(keeps, got.decl).length > 0) link(events[r], events[k])
   })
   for (const e of heardEvents) link(e, viewEl)
-  link(viewEl, screen)
+  // The screen's views point at it, in the order it lists them; the slice's own view does so anyway.
+  const listed = slice.screen?.views ?? []
+  for (const v of listed)
+    v === view?.name ? link(viewEl, screen) : screen?.dependencies.push(shown(v))
+  if (!listed.includes(view?.name ?? "")) link(viewEl, screen)
 
   const stored = [...new Set(recorded(slice).flatMap((d) => streamOf(d) ?? []))]
   // Who sees the slice, or the machine of ours that runs it.

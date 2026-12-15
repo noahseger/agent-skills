@@ -34,6 +34,8 @@ export interface BoardSlice {
   ui?: string
   /** The screen the actors see the slice on; several slices can share one. */
   screen?: string
+  /** The views its screen shows, each as an element, in the screen's order. */
+  views?: string[]
   external_event?: string
   /** The machine of ours that runs a translation, when not System. */
   runner?: string

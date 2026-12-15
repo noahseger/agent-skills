@@ -8,8 +8,8 @@ m.actor("User")
 // The API every list operation goes through.
 m.service("TodoService", "todo.v1")
 
-// One list, open: its items are added, completed and deleted here.
-m.screen("ListScreen")
+// One list, open: its items are shown, added, completed and deleted here.
+m.screen("ListScreen", [d.ListItems])
 
 // Two lanes in the diagram: what happens to items, and what happens to the lists that hold them.
 m.stream("Items")

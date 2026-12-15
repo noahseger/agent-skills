@@ -5,6 +5,7 @@ import Fit from "./Fit.vue"
 import {
   type Box,
   BUTTON_H,
+  CAPTION_H,
   face,
   INPUT_H,
   KIND,
@@ -51,10 +52,12 @@ const keyW = measure("KEY", "tag") + 6
       <rect :width="box.w - 2 * PAD" :height="BUTTON_H - 8" rx="4" />
       <Fit text-anchor="middle" :text="box.button ?? ''" :room="box.w - 36" font="button" :x="(box.w - 2 * PAD) / 2" :y="14" />
     </g>
-    <g v-if="at.table !== undefined" class="table" :transform="`translate(${PAD} ${at.table})`">
+    <g v-for="(table, k) in box.tables ?? []" :key="table.name" class="table" :transform="`translate(${PAD} ${at.tables[k]})`">
+      <Fit class="caption" :text="words(table.name)" :room="box.w - 2 * PAD" font="table" :x="0" :y="9" />
+      <g :transform="`translate(0 ${CAPTION_H})`">
       <rect class="head" :width="box.w - 2 * PAD" :height="16" rx="3" />
       <Fit
-        v-for="col in box.tableColumns ?? []"
+        v-for="col in table.columns"
         :key="col.name"
         class="col"
         :text="col.name"
@@ -63,10 +66,10 @@ const keyW = measure("KEY", "tag") + 6
         :x="col.x + 6"
         :y="11"
       />
-      <template v-for="r in box.tableRows ?? 2" :key="r">
+      <template v-for="r in table.rows ?? 2" :key="r">
         <line :x1="0" :x2="box.w - 2 * PAD" :y1="16 + r * 14" :y2="16 + r * 14" />
         <rect
-          v-for="col in box.tableColumns ?? []"
+          v-for="col in table.columns"
           :key="col.name"
           class="cell"
           :x="col.x + 6"
@@ -76,9 +79,10 @@ const keyW = measure("KEY", "tag") + 6
           rx="2"
         />
       </template>
-      <text v-if="box.tableMore" class="more" text-anchor="end" :x="box.w - 28" :y="11">
-        +{{ box.tableMore }}
+      <text v-if="table.more" class="more" text-anchor="end" :x="box.w - 28" :y="11">
+        +{{ table.more }}
       </text>
+      </g>
     </g>
 
     <template v-for="f in at.fields" :key="f.y">

@@ -116,6 +116,10 @@ export interface ServiceData extends Named {
 
 export interface ScreenData extends Named {
   kind: "screen"
+  /** The views it shows, by name, in the order listed: a screen can be declared above its views. */
+  views: string[]
+  /** The chapter declared last above it, which it is drawn in until a slice draws it. */
+  chapter?: ChapterData
   notes?: Note[]
 }
 
@@ -165,12 +169,12 @@ export interface Assembled {
   chapters: { name: string; notes?: Note[]; slices: SliceData[] }[]
   /** The systems we do not own, by name. Each is a lane, with or without events. */
   externals: string[]
-  /** Declared and drawn by no slice: storming, each event, command and view a column of its own. */
+  /** Declared and drawn by no slice: storming, each event, command, view and screen a column of its own. */
   loose: Declaration[]
   /** Slices in no chapter. */
   unchaptered: SliceData[]
-  /** Every column in story order: each slice, and each event, command and view in no slice. */
-  story: (SliceData | DeclData)[]
+  /** Every column in story order: each slice, and each event, command, view and screen in no slice. */
+  story: (SliceData | DeclData | ScreenData)[]
   /** The errors and warnings, in the order found. A strict assembly throws its errors instead. */
   messages: Message[]
   /** Each slice's own errors: what checking it alone finds, not what connects it to others. */

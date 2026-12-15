@@ -13,6 +13,7 @@ import {
   around,
   type Box,
   bounds,
+  CAPTION_H,
   CARD_W,
   type Column,
   crumbs,
@@ -246,12 +247,16 @@ test("a screen is a wireframe of its command or its view", () => {
   const create = out.boxes.find((b) => b.kind === "ui" && b.name === "CreateList")
   assert.deepEqual(create?.form, ["userId", "listId", "name"])
   assert.equal(create?.button, "CreateList")
-  assert.equal(create?.table, undefined)
+  assert.equal(create?.tables, undefined)
   const list = out.boxes.find((b) => b.kind === "ui" && b.name === "ListTodoLists")
   assert.deepEqual(list?.form, ["userId"])
-  assert.deepEqual(list?.table, ["userId", "listId", "name", "itemCount", "status"])
+  const [table] = list?.tables ?? []
+  assert.deepEqual(
+    [table?.name, table?.fields],
+    ["TodoList", ["userId", "listId", "name", "itemCount", "status"]],
+  )
   assert.equal(list?.button, undefined)
-  assert.ok(list?.tableColumns && list.tableColumns.length < 5 && list.tableMore)
+  assert.ok(table && table.columns.length < 5 && table.more)
 })
 
 test("a screen's table shows one row for a view with no key column, and two for any other", () => {
@@ -276,8 +281,8 @@ test("a screen's table shows one row for a view with no key column, and two for 
   })
   const ui = (board: ReturnType<typeof layout>, name: string) =>
     board.boxes.find((b) => b.kind === "ui" && b.name === name)
-  assert.equal(ui(revenue, "Revenue")?.tableRows, 1)
-  assert.equal(ui(out, "ListTodoLists")?.tableRows, undefined)
+  assert.equal(ui(revenue, "Revenue")?.tables?.[0]?.rows, 1)
+  assert.equal(ui(out, "ListTodoLists")?.tables?.[0]?.rows, undefined)
 })
 
 test("a table shows the columns that fit and counts the rest", () => {
@@ -452,7 +457,10 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           compact,
           form: ["name"],
           button: "Add",
-          table: ["id", "name"],
+          tables: [
+            { name: "A", fields: ["id", "name"], columns: [], more: 0 },
+            { name: "B", fields: ["id"], columns: [], more: 0 },
+          ],
         }
         const at = face(box)
         const titleEnd = at.title + (title.length - 1) * TITLE_LINE + TEXT_DROP
@@ -461,7 +469,7 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           ...(at.detail === undefined ? [] : [at.detail + TEXT_DROP]),
           ...at.inputs.map((i) => i.y + 17),
           ...(at.button === undefined ? [] : [at.button + 20]),
-          ...(at.table === undefined ? [] : [at.table + 44]),
+          ...at.tables.flatMap((top) => [top + 9, top + CAPTION_H + 44]),
           ...at.fields.map((f) => f.y + TEXT_DROP),
         ]
         const where = `${kind}${compact ? " compact" : ""}, ${title.length} title lines`

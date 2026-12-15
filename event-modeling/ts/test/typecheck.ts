@@ -18,6 +18,11 @@ m.slice().command(d.CreateList).event(d.ListCreated).actor("User")
 // @ts-expect-error "Lock" is a string, not a screen
 m.slice().command(d.CreateList).event(d.ListCreated).actor(d.User).screen("Lock")
 
+// A screen lists the views it shows.
+m.screen("Home", [d.TodoList])
+// @ts-expect-error a screen lists views, and CreateList is a command
+m.screen("Home", [d.CreateList])
+
 // @ts-expect-error "Notes" is a string, not a stream, so a typo cannot make a lane
 m.event("NoteKept", { noteId: t.string() }).stream("Notes")
 
