@@ -1997,13 +1997,13 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
 export function labelScales(k: number, cards = zoomLevel(k)) {
   const label = Math.min(1, k)
   const card = cards === "detail" ? 1 : k
-  return { label, card, height: zoomLevel(k) === "detail" ? label : 1 }
+  return { label, card }
 }
 
 export function zoomLevel(k: number) {
   if (k * CARD_W < MIN_NAME_WIDTH) return "overview"
-  // At 82%, field text is close to ten screen pixels.
-  if (k < 0.82) return "names"
+  // Reserve field rows for their natural type size unless the reader requests a full slice.
+  if (k < 1) return "names"
   return "detail"
 }
 
@@ -2063,44 +2063,33 @@ export function cardLevel({ k, detailFrom }: View) {
 
 type Viewport = { w: number; h: number }
 
-/** Interpolate the camera itself so text, hit testing and routes all see the displayed scale.
- * Pull back on long jumps to keep some of the intervening model in view. */
-export function cameraMove(from: View, to: View, { w, h }: Viewport) {
-  const dx = (w / 2 - from.x) / from.k - (w / 2 - to.x) / to.k
-  const dy = (h / 2 - from.y) / from.k - (h / 2 - to.y) / to.k
-  const screens = (Math.hypot(dx, dy) * Math.min(from.k, to.k)) / w
-  const travel = Math.min(1, Math.max(0, (screens - 0.8) / 1.15))
-  // A pullback between two detailed slices must not flash their summaries.
-  const keepDetail = cardLevel(from) === "detail" && cardLevel(to) === "detail"
+/** Keep the same point under the reader's eye when both views share an anchor.
+ * A pan between slices never needs to zoom out and hide their fields. */
+export function cameraMove(from: View, to: View, progress: number): View {
+  if (progress <= 0) return from
+  if (progress >= 1) return to
+  const t = 1 - (1 - progress) ** 3
+  const k = from.k + (to.k - from.k) * t
   return {
-    duration: 300 + travel * 155,
-    at(t: number): View {
-      if (t <= 0) return from
-      if (t >= 1) return to
-      const ease = (1 - travel) * (1 - (1 - t) ** 3) + travel * t * t * (3 - 2 * t)
-      const k = from.k * (to.k / from.k) ** ease
-      const fraction = Math.abs(from.k - to.k) < 1e-6 ? ease : (k - from.k) / (to.k - from.k)
-      const pull = 1 - 0.48 * travel * Math.sin(Math.PI * ease) ** 2
-      return {
-        x: w / 2 + (from.x + (to.x - from.x) * fraction - w / 2) * pull,
-        y: h / 2 + (from.y + (to.y - from.y) * fraction - h / 2) * pull,
-        k: k * pull,
-        ...(keepDetail && { detailFrom: k * pull }),
-      }
-    },
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    k,
+    ...(cardLevel(from) === "detail" && cardLevel(to) === "detail" && { detailFrom: k }),
   }
 }
 
-/** Only expand the frame for links crossing a slice boundary. Keep all bends in view. */
+/** All immediate neighbors and bends contribute to the frame. */
 function connectionFrame(layout: Layout, card: Box) {
   const edges = layout.edges.filter((edge) => touches(edge, card.id))
+  if (!edges.length) return
   const ids = new Set(edges.flatMap((e) => [e.from, e.to]))
   const cards = layout.boxes.filter((b) => ids.has(b.id))
-  if (!cards.some((b) => b.column !== card.column)) return
-  const xs = cards.flatMap((b) => [b.x, b.x + b.w])
-  for (const edge of edges) for (const [x] of edge.points) xs.push(x)
+  const points = edges.flatMap((e) => e.points)
+  const xs = [...cards.flatMap((b) => [b.x, b.x + b.w]), ...points.map((p) => p[0])]
+  const ys = [...cards.flatMap((b) => [b.y, b.y + b.h]), ...points.map((p) => p[1])]
   const x = Math.min(...xs)
-  return { cards, x, w: Math.max(...xs) - x }
+  const y = Math.min(...ys)
+  return { cards, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
 }
 
 function readable(box: Box, k: number, measure: Measure) {
@@ -2132,11 +2121,11 @@ export function fitTo(
   const card = boxOf(layout, scope)
   const frame = card && connectionFrame(layout, card)
   if (frame) {
-    const scale = Math.min(1, widthFit(frame.w), height / layout.height)
+    const scale = Math.min(1, widthFit(frame.w), height / frame.h)
     if (frame.cards.every((box) => readable(box, scale, measure))) {
       return {
         x: (viewport.w + gutter(scale)) / 2 - scale * (frame.x + frame.w / 2),
-        y: (viewport.h - layout.height * scale) / 2,
+        y: viewport.h / 2 - scale * (frame.y + frame.h / 2),
         k: scale,
       }
     }

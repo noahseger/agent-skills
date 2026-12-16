@@ -1817,21 +1817,18 @@ test("chapter headings stay on the visible part of their rule when panned", () =
   assert.equal(chapterBand(chapter, 1, measure, "3", 500, 600).font, null)
 })
 
-test("short zooms hold a common anchor and long moves pull back between the endpoints", () => {
+test("zoom holds a common anchor and a long pan preserves the scale", () => {
   const from = { x: 0, y: 0, k: 1 }
   const to = { x: 100, y: 50, k: 0.5 }
-  const viewport = { w: 800, h: 600 }
-  const zoom = cameraMove(from, to, viewport)
-  const far = cameraMove(from, { ...from, x: -2000 }, viewport)
-  assert.deepEqual(zoom.at(0), from)
-  assert.deepEqual(zoom.at(1), to)
+  const zoom = (t: number) => cameraMove(from, to, t)
+  assert.deepEqual(zoom(0), from)
+  assert.deepEqual(zoom(1), to)
   for (const t of [0.1, 0.5, 0.9]) {
-    const view = zoom.at(t)
+    const view = zoom(t)
     assert.ok(Math.abs(view.x + 200 * view.k - 200) < 1e-8)
     assert.ok(Math.abs(view.y + 100 * view.k - 100) < 1e-8)
   }
-  assert.ok(far.at(0.5).k < 1)
-  assert.ok(far.duration > zoom.duration)
+  assert.equal(cameraMove(from, { ...from, x: -2000 }, 0.5).k, 1)
 })
 
 test("a fitted slice fills the viewport top to bottom, centred, no closer than MAX_ZOOM", () => {
@@ -1869,8 +1866,8 @@ test("focusing a slice keeps full cards even when its fitted zoom normally hides
       assert.equal(cardLevel({ ...view, k: view.k * 1.25 }), "detail")
       assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), zoomLevel(view.k * 0.8))
       if (previous) {
-        const move = cameraMove(previous, view, size)
-        for (const t of [0.1, 0.5, 0.9]) assert.equal(cardLevel(move.at(t)), "detail")
+        for (const t of [0.1, 0.5, 0.9])
+          assert.equal(cardLevel(cameraMove(previous, view, t)), "detail")
       }
       previous = view
     }
@@ -1882,25 +1879,24 @@ test("overview, names and detail follow the space available for text", () => {
 })
 
 test("zooming into detail keeps headings legible without moving the slice outline", () => {
-  for (const k of [0.2, 0.8, 0.82, 0.9, 1, 1.25]) {
-    const { label, card, height } = labelScales(k)
+  for (const k of [0.2, 0.8, 0.99, 1, 1.25]) {
+    const { label, card } = labelScales(k)
     assert.equal(k / label, Math.max(1, k), "labels stop shrinking at their natural size")
     const scale = zoomLevel(k) === "detail" ? k : 1
     assert.equal(k / card, scale, "full cards scale with the model")
-    assert.equal((k / label) * height, scale, "header geometry still fits its original bounds")
   }
 })
 
 test("role icons precede fields and preserve room for names on narrow references", () => {
   assert.equal(summaryHeader(CARD_W, 0.599).icon, 0)
-  for (const scale of [0.6, 0.8, 0.819]) {
+  for (const scale of [0.6, 0.8, 0.99]) {
     assert.equal(zoomLevel(scale), "names")
     const { icon, room, x } = summaryHeader(CARD_W, scale)
     assert.ok(icon >= SUMMARY_LINE)
     assert.ok(x > PAD * scale + icon)
     assert.ok(x + room <= (CARD_W - PAD) * scale + 0.01)
   }
-  assert.equal(zoomLevel(0.82), "detail")
+  assert.equal(zoomLevel(1), "detail")
   assert.equal(summaryHeader(REF_W, 0.6).icon, 0)
   assert.ok(summaryHeader(REF_W, 0.8).icon > 0)
 })
@@ -1949,14 +1945,22 @@ test("an event and its direct connections fit together when every name is readab
   }
 })
 
-test("opening a card on a phone brings it into reading range", () => {
+test("a phone can show a command with its screen and outcome at reading size", () => {
   const card = out.boxes.find((b) => b.kind === "command")
   assert.ok(card)
   const v = fitTo(out, card, { w: 390, h: 390 }, measure)
   assert.ok(v)
-  assert.equal(zoomLevel(v.k), "detail")
-  assert.ok(v.x + v.k * card.x >= gutter(v.k))
-  assert.ok(v.y + v.k * (card.y + card.h) <= 390)
+  const peers = out.edges.filter((e) => e.from === card.id || e.to === card.id)
+  assert.ok(peers.length >= 2)
+  const { boxes } = summaryDrawing(out, v.k, measure)
+  for (const b of boxes.filter((box) => peers.some((e) => e.from === box.id || e.to === box.id))) {
+    assert.ok(b.w * v.k >= MIN_NAME_WIDTH)
+    assert.equal(b.title.join("").replaceAll(" ", ""), b.name)
+    assert.ok(v.x + v.k * b.x >= gutter(v.k))
+    assert.ok(v.x + v.k * (b.x + b.w) <= 390)
+    assert.ok(v.y + v.k * b.y >= 0)
+    assert.ok(v.y + v.k * (b.y + b.h) <= 390)
+  }
 })
 
 test("fit model centres the whole board and caps zoom at actual size", () => {

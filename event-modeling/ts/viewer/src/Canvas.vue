@@ -64,8 +64,9 @@ const cards = computed(() => cardLevel(view.value))
 // The board scales under its labels. The headers share screen coordinates
 // at small scales so that neither has to compete with the first lane.
 const scales = computed(() => labelScales(scaleFactor.value, cards.value))
-const nameHeight = computed(() => headingHeight(scaleFactor.value) * scales.value.height)
+const nameHeight = computed(() => headingHeight(scaleFactor.value))
 const nameTop = computed(() => props.layout.nameY + NAME_H - nameHeight.value / scales.value.label)
+const duration = Number(token("--navigation-ms"))
 const travelling = ref(false)
 const viewport = ref({ w: 0, h: 0 })
 let frame = 0
@@ -101,12 +102,11 @@ function refit(smooth = false) {
     view.value = next
     return
   }
-  const motion = cameraMove(current, next, size)
   const start = performance.now()
   travelling.value = true
-  function tick(now: number) {
-    const t = (now - start) / motion.duration
-    view.value = motion.at(t)
+  const tick = (now: number) => {
+    const t = (now - start) / duration
+    view.value = cameraMove(current, next, t)
     if (t < 1) frame = requestAnimationFrame(tick)
     else travelling.value = false
   }
@@ -386,9 +386,7 @@ function head(x: number, y: number, w: number, r: number) {
 }
 
 // When the slice fills the viewport, keep the clipped chapter out of its top margin.
-const bandY = computed(
-  () => nameTop.value * scales.value.label - (CHAPTER_H + BAND_GAP) * scales.value.height,
-)
+const bandY = computed(() => nameTop.value * scales.value.label - (CHAPTER_H + BAND_GAP))
 const bandsVisible = computed(
   () => view.value.y + (view.value.k * bandY.value) / scales.value.label >= 0,
 )
@@ -524,8 +522,8 @@ defineExpose({
             @click.stop="!moved && emit('selectChapter', i)"
           >
             <title>{{ band.title }}</title>
-            <rect :width="band.room" :height="CHAPTER_H * scales.height" fill="transparent" />
-            <line :x2="band.room" :y1="CHAPTER_H * scales.height" :y2="CHAPTER_H * scales.height" />
+            <rect :width="band.room" :height="CHAPTER_H" fill="transparent" />
+            <line :x2="band.room" :y1="CHAPTER_H" :y2="CHAPTER_H" />
             <Fit
               v-if="band.font"
               :text="band.text"
@@ -533,7 +531,7 @@ defineExpose({
               :font="band.font"
               :class="{ summary: band.font === 'summary' }"
               :x="band.inset"
-              :y="CHAPTER_H * scales.height / 2"
+              :y="CHAPTER_H / 2"
               dominant-baseline="central"
             />
           </g>
