@@ -14,7 +14,7 @@ import {
 } from "../src/assemble.ts"
 import { toFeed } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
-import { wording } from "../viewer/src/layout.ts"
+import { connectionGroups, wording } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
 import { type C, d, m } from "./loose.ts"
 import { layout } from "./measure.ts"
@@ -38,6 +38,7 @@ const assemble = async (...args: Parameters<typeof feedAt>) => drawn(await feedA
 // A module runs once per process, so each example is loaded once, one after the other.
 const todoApp = await load(here("../examples/todo-app"))
 const otbChess = await load(here("../examples/otb-chess"))
+const shoppingCart = await load(here("../examples/cart"))
 
 test("the todo app emits its checked-in spec JSON, and the JSON validates", () => {
   const json = JSON.parse(readFileSync(here("./todo-app.json"), "utf8"))
@@ -1316,6 +1317,11 @@ test("a .automation() automation polls the view", () => {
   assert.equal(slice?.automation, "Processor")
   assert.equal(slice?.trigger, undefined)
   assert.equal(slice?.polls, "Table")
+  const { boxes, edges } = layout(json)
+  const poll = edges.find((e) => e.relation === "poll")
+  assert.ok(poll?.dashed)
+  assert.equal(boxes.find((b) => b.id === poll.from)?.name, "Table")
+  assert.equal(boxes.find((b) => b.id === poll.to)?.name, "Processor")
 })
 
 test("same-named streams from two modules are one lane", () => {
@@ -2119,109 +2125,10 @@ test("a specification illustrates behavior: assembly does not replay its given t
 
 // --- A query. -----------------------------------------------------------------
 
-/** The eventsourcing book's cart: a price change archives the item in every cart that holds it. */
-function cart() {
-  m.command("CreateCart", { aggregateId: t.uuid() })
-  m.event("CartCreated", { aggregateId: t.uuid() })
-  m.command("AddItem", {
-    aggregateId: t.uuid(),
-    itemId: t.uuid(),
-    productId: t.uuid(),
-    price: t.number(),
-  })
-  m.event("ItemAdded", {
-    aggregateId: t.uuid(),
-    itemId: t.uuid(),
-    productId: t.uuid(),
-    price: t.number(),
-  })
-  m.command("ChangePrice", { productId: t.uuid(), oldPrice: t.number(), newPrice: t.number() })
-  m.event("PriceChanged", { productId: t.uuid(), oldPrice: t.number(), newPrice: t.number() })
-  m.view("CartsWithProducts", {
-    aggregateId: t.uuid().key(),
-    productId: t.uuid().key(),
-    itemId: t.uuid(),
-  })
-  m.command("ArchiveItem", { aggregateId: t.uuid(), productId: t.uuid() })
-  m.event("ItemArchived", { aggregateId: t.uuid(), itemId: t.uuid() })
-  m.view("ArchivedItems", { aggregateId: t.uuid(), itemId: t.uuid().key() })
-  m.actor("User")
-}
-
-const cartId = "11111111-1111-4111-8111-111111111111"
-const productId = "33333333-3333-4333-8333-333333333333"
-const itemId = "44444444-4444-4444-8444-444444444444"
-
-/**
- * The book's ArchiveItem slice: the processor finds the carts that hold the product, and the
- * handler reads the one row its command is for.
- */
-const archiveItem = () =>
-  m
-    .slice("ArchiveItemScheduler")
-    .automation(d.PriceChanged)
-    .query(d.CartsWithProducts, "productId")
-    .command(d.ArchiveItem)
-    .query(d.CartsWithProducts, (c: C) => ({
-      aggregateId: c.ArchiveItem.aggregateId,
-      productId: c.ArchiveItem.productId,
-    }))
-    .event(d.ItemArchived)
-
-test("the book's ArchiveItem slice: a price change archives the item in the cart that holds it", () => {
-  cart()
-  const added = d.ItemAdded({ aggregateId: cartId, itemId, productId, price: 10 })
-  m.slice()
-    .command(d.CreateCart)
-    .event(d.CartCreated)
-    .actor(d.User)
-    .spec("A cart is created", {
-      when: d.CreateCart({ aggregateId: cartId }),
-      then: d.CartCreated({ aggregateId: cartId }),
-    })
-  m.slice()
-    .command(d.AddItem)
-    .event(d.ItemAdded)
-    .actor(d.User)
-    .spec("An item is added", {
-      when: d.AddItem({ aggregateId: cartId, itemId, productId, price: 10 }),
-      then: added,
-    })
-  m.slice()
-    .command(d.ChangePrice)
-    .event(d.PriceChanged)
-    .actor(d.User)
-    .spec("A price changes", {
-      when: d.ChangePrice({ productId, oldPrice: 10, newPrice: 12 }),
-      then: d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
-    })
-  m.slice()
-    .view(d.CartsWithProducts)
-    .event(d.ItemAdded)
-    .spec("An added item is in its cart", {
-      given: added,
-      then: d.CartsWithProducts({ aggregateId: cartId, productId, itemId }),
-    })
-  archiveItem().spec("A price change archives the item", {
-    given: [
-      d.CartCreated({ aggregateId: cartId }),
-      added,
-      d.PriceChanged({ productId, oldPrice: 10, newPrice: 12 }),
-    ],
-    when: d.ArchiveItem({ aggregateId: cartId, productId }),
-    then: d.ItemArchived({ aggregateId: cartId, itemId }),
-  })
-  m.slice()
-    .view(d.ArchivedItems)
-    .event(d.ItemArchived)
-    .actor(d.User)
-    .spec("An archived item is listed", {
-      given: d.ItemArchived({ aggregateId: cartId, itemId }),
-      then: d.ArchivedItems({ aggregateId: cartId, itemId }),
-    })
-  const feed = feedOf([{ default: m.model("x") }])
+test("the cart example archives the item in each cart that holds the repriced product", () => {
+  const feed = toFeed(shoppingCart)
   assert.deepEqual([feed.errors, feed.warnings], [undefined, undefined])
-  drawn(feed)
+  const board = drawn(feed)
   const slice = feed.model.slices.find((s) => s.title === "ArchiveItemScheduler")
   const command = slice?.commands[0]
   assert.deepEqual(slice?.mappings, {
@@ -2231,7 +2138,40 @@ test("the book's ArchiveItem slice: a price change archives the item in the cart
   const read = slice?.readmodels.find((r) => r.title === "CartsWithProducts")
   assert.deepEqual(
     read?.dependencies.map((d) => [d.type, d.title]),
-    [["OUTBOUND", "ArchiveItem"]],
+    [
+      ["OUTBOUND", "ArchiveItemScheduler"],
+      ["OUTBOUND", "ArchiveItem"],
+    ],
+  )
+  const scheduler = board.chapters.flatMap((c) => c.slices).find((s) => s.name === slice?.title)
+  assert.equal(scheduler?.polls, undefined, "a query after an event is not a poll")
+  const diagram = layout(board)
+  const { boxes, edges } = diagram
+  const view = boxes.find((b) => b.name === "CartsWithProducts")
+  assert.deepEqual(
+    edges
+      .filter((e) => e.from === view?.id && e.dashed)
+      .map((e) => boxes.find((b) => b.id === e.to)?.name)
+      .sort(),
+    ["ArchiveItem", "ArchiveItemScheduler"],
+  )
+  const labels = (name: string) => {
+    const box = boxes.find((b) => b.name === name)
+    assert.ok(box)
+    return connectionGroups(diagram, box).map((g) => g.label)
+  }
+  assert.deepEqual(labels("ArchiveItemScheduler"), ["Triggered by", "Queries", "Issues"])
+  assert.deepEqual(labels("ArchiveItem"), ["Issued by", "Queries", "Records"])
+  assert.deepEqual(labels("ItemArchived"), ["Recorded by", "Updates"])
+  assert.ok(view)
+  assert.deepEqual(labels("CartsWithProducts"), ["Updated by", "Queried by"])
+  const readers = connectionGroups(diagram, view).find((g) => g.label === "Queried by")
+  assert.deepEqual(
+    readers?.boxes.map((box) => [box.kind, box.name]),
+    [
+      ["automation", "ArchiveItemScheduler"],
+      ["command", "ArchiveItem"],
+    ],
   )
   assert.ok(
     command?.dependencies.some((d) => d.type === "INBOUND" && d.title === "CartsWithProducts"),

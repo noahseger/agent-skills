@@ -99,7 +99,21 @@ export interface Link {
   dashed: boolean
 }
 
+/** The same connection, read from either end. */
+const RELATION = {
+  trigger: ["Triggers", "Triggered by"],
+  poll: ["Polled by", "Polls"],
+  issue: ["Issues", "Issued by"],
+  query: ["Queried by", "Queries"],
+  record: ["Records", "Recorded by"],
+  project: ["Updates", "Updated by"],
+  display: ["Shown on", "Shows"],
+  response: ["Receives", "Received by"],
+  keep: ["Supplies data to", "Uses data from"],
+} as const
+
 export interface Edge extends Link {
+  relation: keyof typeof RELATION
   /** The route, corner by corner. */
   points: Pt[]
 }
@@ -719,7 +733,7 @@ function columnWidth(s: BoardSlice): number {
 }
 
 export function layout(model: Board, measure: Measure): Layout {
-  // A `reads` entry is a name. Its fields come from where the view is drawn in full.
+  // A query names a view. Its fields come from where the view is drawn in full.
   const registry = new Map<string, Element>()
   const kinds = new Map<string, Kind>()
   for (const chapter of model.chapters) {
@@ -896,16 +910,23 @@ export function layout(model: Board, measure: Measure): Layout {
     stacks[column]?.push(tier)
   }
   const edges: Edge[] = []
-  const edge = (from: Placed, to: Placed, dashed = false) =>
-    edges.push({ from: from.id, to: to.id, dashed, points: [] })
+  const edge = (from: Placed, to: Placed, relation: Edge["relation"]) => {
+    const link: Edge = {
+      from: from.id,
+      to: to.id,
+      relation,
+      dashed: relation === "query" || relation === "poll",
+      points: [],
+    }
+    edges.push(link)
+  }
   const actorIds: string[] = []
   const useActor = (id: string) => {
     if (!actorIds.includes(id)) actorIds.push(id)
   }
   const eventBoxes = new Map<string, Placed[]>()
   const targets = new Map<number, Placed>()
-  const consumers = new Map<number, { command?: Placed; gear?: Placed }>()
-  const readLinks: { name: string; column: number; polls: boolean }[] = []
+  const readLinks: { name: string; column: number; consumers: Placed[] }[] = []
 
   for (const col of columns) {
     const s = col.slice
@@ -966,8 +987,6 @@ export function layout(model: Board, measure: Measure): Layout {
       into(`actor:${s.runner ?? "system"}`, i, gear)
       useActor(s.runner ?? "system")
     }
-    for (const name of s.reads ?? []) readLinks.push({ name, column: i, polls: false })
-    if (s.polls) readLinks.push({ name: s.polls, column: i, polls: true })
     for (const rm of s.read_models ?? []) {
       const box = make(i, "readModel", parse(rm), service)
       readModels.push(box)
@@ -996,46 +1015,47 @@ export function layout(model: Board, measure: Measure): Layout {
       useActor(actor)
     }
 
-    if (command) for (const ui of uis) edge(ui, command)
+    if (command) for (const ui of uis) edge(ui, command, "issue")
     if (external) {
       const next = gear ?? command
-      if (next) edge(external, next)
+      if (next) edge(external, next, "trigger")
     }
-    if (!command) for (const ui of uis) for (const rm of readModels) edge(rm, ui)
-    if (gear && command) edge(gear, command)
+    if (!command) for (const ui of uis) for (const rm of readModels) edge(rm, ui, "display")
+    if (gear && command) edge(gear, command, "issue")
     // A call reads command → external event → the event of ours that keeps its answer, so the
     // command points only at the events that keep none.
     const answered = new Set((s.calls ?? []).flatMap((c) => c.kept ?? []))
-    if (command) for (const ev of events) if (!answered.has(ev.name)) edge(command, ev)
-    if (command) for (const call of calls) edge(command, call)
+    if (command) for (const ev of events) if (!answered.has(ev.name)) edge(command, ev, "record")
+    if (command) for (const call of calls) edge(command, call, "response")
     for (const c of s.calls ?? [])
       for (const reply of calls.filter((b) => b.name === parse(c.event).name))
-        for (const ev of events.filter((e) => c.kept?.includes(e.name))) edge(reply, ev)
-    consumers.set(i, { ...(command ? { command } : {}), ...(gear ? { gear } : {}) })
+        for (const ev of events.filter((e) => c.kept?.includes(e.name))) edge(reply, ev, "keep")
+    for (const read of s.reads ?? []) {
+      const consumers = []
+      if (read.processor && gear) consumers.push(gear)
+      if (read.command && command) consumers.push(command)
+      if (consumers.length) readLinks.push({ name: read.name, column: i, consumers })
+    }
 
     // What a trigger points at: the automation, or the view it builds.
     const target = gear ?? readModels[0]
     if (target && (s.external_event ? called : s.trigger)) targets.set(i, target)
   }
 
-  // Reads are dashed from the view into the automation, or else the command.
-  for (const link of readLinks) {
-    const c = consumers.get(link.column)
-    const consumer = c?.gear ?? c?.command
-    if (!consumer) continue
-    const source = first.get(`readModel:${link.name}`)
-    if (source) {
-      edge(source, consumer, true)
-      continue
+  // Resolve after all columns so both consumers share a single view, even for a forward reference.
+  for (const { name, column, consumers } of readLinks) {
+    let source = first.get(`readModel:${name}`)
+    if (!source) {
+      source = make(column, "readModel", registry.get(name) ?? { name, fields: [], keys: [] }, {
+        compact: true,
+        reference: true,
+      })
+      into("middle:top", column, source)
     }
-    const ref = make(
-      link.column,
-      "readModel",
-      registry.get(link.name) ?? { name: link.name, fields: [], keys: [] },
-      { compact: true, reference: true },
-    )
-    into("middle:top", link.column, ref)
-    edge(ref, consumer, true)
+    for (const consumer of consumers) {
+      const poll = consumer.kind === "automation" && columns[column]?.slice.polls === name
+      edge(source, consumer, poll ? "poll" : "query")
+    }
   }
 
   // A trigger comes from the event's nearest emission.
@@ -1048,7 +1068,7 @@ export function layout(model: Board, measure: Measure): Layout {
       const sources = eventBoxes.get(name) ?? []
       const before = sources.filter((b) => b.column < col.index).at(-1)
       const source = before ?? sources[0]
-      if (source) edge(source, target)
+      if (source) edge(source, target, target.kind === "readModel" ? "project" : "trigger")
     }
   }
 
@@ -1372,6 +1392,30 @@ function alone(s: BoardSlice): string | undefined {
     ...(s.external_event ? [s.external_event] : []),
   ]
   return all.length === 1 && all[0] ? parse(all[0]).name : undefined
+}
+
+export function touches(edge: Link, id: string) {
+  return edge.from === id || edge.to === id
+}
+
+/** Group the inspector links by role, using card IDs so repeated names stay separate. */
+export function connectionGroups(layout: Layout, selected: Box) {
+  const { id } = selected
+  const byId = new Map(layout.boxes.map((box) => [box.id, box]))
+  const groups = new Map<string, Box[]>()
+  // What starts the step comes before any views it queries.
+  const edges = layout.edges.filter((edge) => touches(edge, id))
+  edges.sort((a, b) => Number(a.relation === "query") - Number(b.relation === "query"))
+  for (const incoming of [true, false]) {
+    for (const edge of edges) {
+      if ((incoming ? edge.to : edge.from) !== id) continue
+      const next = byId.get(incoming ? edge.from : edge.to)
+      if (!next) continue
+      const label = RELATION[edge.relation][incoming ? 1 : 0]
+      groups.set(label, [...(groups.get(label) ?? []), next])
+    }
+  }
+  return Array.from(groups, ([label, boxes]) => ({ label, boxes }))
 }
 
 /** The card a selection names, if it is drawn. */

@@ -46,7 +46,8 @@ export interface BoardSlice {
    * ours that keep what it brings back.
    */
   calls?: { actor: string; event: string; kept?: string[] }[]
-  reads?: string[]
+  /** A view may be queried on both sides of the command. */
+  reads?: { name: string; processor: boolean; command: boolean }[]
   read_models?: string[]
   tests: BoardTest[]
   context?: string[]

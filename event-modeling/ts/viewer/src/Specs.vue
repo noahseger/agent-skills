@@ -6,7 +6,7 @@ import Name from "./Name.vue"
 defineProps<{
   specs: Spec[]
   /** The element whose cards are set apart: the one selected. */
-  mark?: string
+  mark?: string | undefined
 }>()
 defineEmits<{ hover: [name: string | null] }>()
 

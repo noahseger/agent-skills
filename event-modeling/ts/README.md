@@ -551,7 +551,9 @@ A specification written as a function runs at assembly, so it may use examples d
 ### Automations
 
 An automation issues a command with no actor. An event of ours starts it as it happens; a view
-starts it once per row. From the eventsourcing book's cart:
+starts it once per row. The [shopping cart example](examples/cart/index.ts) from the eventsourcing
+book shows both the processor and the command querying the same view. Run
+`npm run view -- examples/cart` to explore it.
 
 ```ts
 // A price change archives the product from every cart that holds it.
@@ -570,8 +572,7 @@ The processor hears `PriceChanged`, queries the carts that hold the product, and
 `ArchiveItem` per row, its `aggregateId` from the row and its `productId` from the event. The
 handler sees only the command: from `.command()` on, the mapping's argument holds the command and
 the rows the slice queries after it. So the handler reads the one row its command is for, and
-`ItemArchived.itemId` flows from that row. A gear heads an automation's column as well as
-its command, so it is the one slice that usually takes a name. Name it for what it does.
+`ItemArchived.itemId` flows from that row. The processor takes its name from the automation slice.
 
 The second form polls a view of the work to do. From a hotel model:
 

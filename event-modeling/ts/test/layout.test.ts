@@ -194,7 +194,7 @@ test("every edge joins two cards, and a projection is fed by each of its events"
   }
 })
 
-test("an automation is in its actor's lane, and reads are drawn back from the view", () => {
+test("List Completer reacts to Item Completed and only Complete List queries Todo List", () => {
   const column = out.columns.find((c) => c.slice.automation)
   assert.ok(column)
   const gear = out.boxes.find((b) => b.column === column.index && b.kind === "automation")
@@ -210,16 +210,15 @@ test("an automation is in its actor's lane, and reads are drawn back from the vi
     (b) => b.name === "TodoList" && b.kind === "readModel" && !b.compact,
   )
   assert.ok(search)
-  const reads = out.edges.find((e) => e.from === search.id && e.to === gear.id)
-  assert.ok(reads?.dashed, "a dashed edge from the view to the automation")
-  const start = reads.points[0]
-  assert.equal(start?.[0], search.x + search.w, "leaves the view's right side, which faces it")
-  const end = reads.points.at(-1)
-  assert.ok(end && end[0] === gear.x && end[1] > gear.y && end[1] < gear.y + gear.h)
-  const trigger = out.edges.find((e) => e.to === gear.id && e !== reads)
+  assert.ok(!out.edges.some((e) => e.from === search.id && e.to === gear.id))
+  const reads = out.edges.find((e) => e.from === search.id && e.to === command.id)
+  assert.ok(reads?.dashed, "a dashed edge from the view to the command")
+  assert.equal(reads.relation, "query")
+  const trigger = out.edges.find(
+    (e) => e.to === gear.id && byId.get(e.from)?.name === "ItemCompleted",
+  )
   assert.ok(trigger)
-  const into = trigger.points.at(-1)
-  assert.ok(into && into[0] === gear.x && into[1] > gear.y && into[1] < gear.y + gear.h)
+  assert.equal(trigger.relation, "trigger")
 })
 
 test("a view nothing draws in full still gets a reference card", () => {
@@ -394,7 +393,7 @@ test("a view feeding an automation in the next column goes straight across, and 
             actor: "system",
             aggregate: "notes",
             automation: "Syncer",
-            reads: ["ToSync"],
+            reads: [{ name: "ToSync", processor: true, command: false }],
             command: "SyncNote(noteId)",
             events: ["Synced(noteId)"],
             tests: [],
