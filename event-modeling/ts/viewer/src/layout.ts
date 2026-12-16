@@ -242,13 +242,16 @@ export const FIELD_INSET = 6
 // Centre the 8px capitals on each row, using the same baseline as the KEY badge.
 export const FIELD_BASELINE = FIELD_H / 2 + 4
 export const ARROWHEAD = 10
-export const CHANNEL_PAD = 10
-export const CHANNEL_STEP = 7
+// Leave one arrowhead of space between tips. Use the same spacing beside slice and lane boundaries.
+export const LINE_SPACING = 2 * ARROWHEAD
+export const CHANNEL_PAD = 12
+const TURN_CLEARANCE = LANE_PAD + CHANNEL_PAD
 export const SLICE_INSET = CHANNEL_PAD / 2
 export const CORNER = 12
-export const FAN = 8
-export const COL_W = 220
-const PAD_X = (COL_W - CARD_W) / 2
+export const FAN = CHANNEL_PAD
+const DETOUR = 16
+const PAD_X = SLICE_INSET + LINE_SPACING + DETOUR
+export const COL_W = CARD_W + 2 * PAD_X
 export const INPUT_H = 22
 export const BUTTON_H = 28
 export const TABLE_H = 52
@@ -588,20 +591,27 @@ const runs = (points: readonly Pt[]): [Pt, Pt][] =>
 const shared = (a: number, b: number, c: number, d: number) =>
   Math.min(Math.max(a, b), Math.max(c, d)) > Math.max(Math.min(a, b), Math.min(c, d))
 
-/** Whether two runs lie on one line and share a stretch of it. */
-const along = ([p, q]: [Pt, Pt], [r, t]: [Pt, Pt]) =>
-  (p[0] === q[0] && r[0] === t[0] && p[0] === r[0] && shared(p[1], q[1], r[1], t[1])) ||
-  (p[1] === q[1] && r[1] === t[1] && p[1] === r[1] && shared(p[0], q[0], r[0], t[0]))
+/** Parallel runs that share a span need a full track between their centres. */
+const along = ([p, q]: [Pt, Pt], [r, t]: [Pt, Pt], spacing: number) =>
+  (p[0] === q[0] &&
+    r[0] === t[0] &&
+    Math.abs(p[0] - r[0]) < spacing &&
+    shared(p[1], q[1], r[1], t[1])) ||
+  (p[1] === q[1] &&
+    r[1] === t[1] &&
+    Math.abs(p[1] - r[1]) < spacing &&
+    shared(p[0], q[0], r[0], t[0]))
 
 /**
  * Whether the route runs through any of the cards but its own two ends, or along a stretch of
  * another route, where the two could not be told apart.
  */
-function blocked(
+export function blocked(
   points: Pt[],
   cards: readonly Rect[],
   ends: readonly Rect[],
   lines: readonly Pt[][],
+  spacing = LINE_SPACING,
 ): boolean {
   const others = lines.flatMap(runs)
   return runs(points).some(
@@ -613,16 +623,11 @@ function blocked(
           Math.min(p[0], q[0]) < c.x + c.w &&
           Math.max(p[1], q[1]) > c.y &&
           Math.min(p[1], q[1]) < c.y + c.h,
-      ) || others.some((other) => along([p, q], other)),
+      ) || others.some((other) => along([p, q], other, spacing)),
   )
 }
 
-/**
- * The shortest orthogonal route from the side of `a` that faces `b` to the side of `b` that faces
- * `a`, turning midway, else just past `a`, else just before `b`, whichever first crosses no card
- * and runs along none of the `lines` already drawn. Undefined when every one does. `out` and `into`
- * move its ends along their sides.
- */
+/** Face the other card directly when no obstacle requires a detour. */
 export function direct(
   a: Box,
   b: Box,
@@ -631,7 +636,6 @@ export function direct(
   out = 0,
   into = 0,
 ): Pt[] | undefined {
-  // Across when one stands wholly beside the other, else up or down: work in x, flipping for y.
   const across = b.x >= a.x + a.w || b.x + b.w <= a.x
   const turn = ({ x, y, w, h }: Rect): Rect =>
     across ? { x, y, w, h } : { x: y, y: x, w: h, h: w }
@@ -640,10 +644,15 @@ export function direct(
   const dir = B.x > A.x ? 1 : -1
   const sx = dir > 0 ? A.x + A.w : A.x
   const tx = dir > 0 ? B.x : B.x + B.w
+  // A slot planned for the bottom edge may be outside the shorter side.
+  if (Math.abs(out) + FAN > A.h / 2) out = 0
+  if (Math.abs(into) + FAN > B.h / 2) into = 0
   const sy = A.y + A.h / 2 + out
   const ty = B.y + B.h / 2 + into
   for (const mx of [
     (sx + tx) / 2,
+    sx + dir * DETOUR,
+    tx - dir * DETOUR,
     sx + dir * (Math.abs(out) + FAN),
     tx - dir * (Math.abs(into) + FAN),
   ]) {
@@ -697,7 +706,7 @@ export function apart(links: readonly Link[], byId: ReadonlyMap<string, Rect>) {
 
 /**
  * Round the cards standing between `a` and `b`, one above the other: up their left side, as what
- * comes before enters from the left, and down their right. It stands `2 * FAN` off, which clears
+ * comes before enters from the left, and down their right. It stands `DETOUR` off, which clears
  * the arrowhead's base, and further off where another route already runs.
  */
 export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly Pt[][] = []): Pt[] {
@@ -712,7 +721,7 @@ export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly P
   const up = b.y < a.y
   const edge = (c: Rect) => (up ? c.x : c.x + c.w)
   const furthest = (up ? Math.min : Math.max)(...[a, b, ...between].map(edge))
-  for (let gap = 2 * FAN; ; gap += FAN) {
+  for (let gap = DETOUR; ; gap += LINE_SPACING) {
     const side = furthest + (up ? -gap : gap)
     const route: Pt[] = [
       [edge(a), a.y + a.h / 2],
@@ -722,6 +731,81 @@ export function around(a: Box, b: Box, cards: readonly Rect[], lines: readonly P
     ]
     // Its ends may share a stretch with another arrow of the same card; its long run may not.
     if (!blocked(route.slice(1, 3), [], [], lines)) return route
+  }
+}
+
+// Only a crowded card edge can tighten the gap between arrow tips.
+const tipSpacing = (span: number, count: number) =>
+  (count - 1) * LINE_SPACING > span - 2 * FAN ? CHANNEL_PAD : LINE_SPACING
+
+// Centre the incoming arrows. Slide them only as far as the outgoing arrows need,
+// then share the full side at a tighter spacing when it fills up.
+function arrowOffsets(span: number, inputs: number, outputs: number) {
+  const gaps = inputs + outputs - 1
+  const half = span / 2 - FAN
+  const step = Math.min(LINE_SPACING, (2 * half) / Math.max(1, gaps))
+  const first = Math.min((-((inputs || outputs) - 1) * step) / 2, half - gaps * step)
+  return (i: number) => first + i * step
+}
+
+// A detour can change which side a line reaches. Space the ends on the actual side,
+// sliding the adjacent bend with each tip so the last segment stays perpendicular.
+function spaceArrows(edges: Edge[], boxes: Map<string, Box>, cards: Rect[], boundaries: Pt[][]) {
+  type End = { edge: Edge; tip: Pt; bend: Pt; incoming: boolean; order: number; original: number }
+  const sides = new Map<string, { axis: 0 | 1; center: number; size: number; ends: End[] }>()
+  for (const e of edges) {
+    for (const incoming of [true, false]) {
+      const box = boxes.get(incoming ? e.to : e.from)
+      const tip = e.points.at(incoming ? -1 : 0)
+      const bend = e.points.at(incoming ? -2 : 1)
+      const next = e.points.at(incoming ? -3 : 2)
+      if (!box || !tip || !bend) continue
+      const axis = tip[0] === bend[0] ? 0 : 1
+      const normal = axis === 0 ? 1 : 0
+      const size = axis === 0 ? box.w : box.h
+      const center = (axis === 0 ? box.x : box.y) + size / 2
+      const key = `${box.id} ${axis} ${tip[normal]}`
+      const side = sides.get(key) ?? { axis, center, size, ends: [] as End[] }
+      // Nearest lines from the left turn first. From the right, reverse that order.
+      const order = next
+        ? Math.sign(tip[axis] - next[axis]) * Math.abs(tip[normal] - bend[normal])
+        : 0
+      side.ends.push({ edge: e, tip, bend, incoming, order, original: tip[axis] })
+      sides.set(key, side)
+    }
+  }
+  for (const { axis, center, size, ends } of sides.values()) {
+    if (ends.length === 1 && ends[0]?.original === center) continue
+    const inputs = ends.filter((end) => end.incoming).length
+    const offset = arrowOffsets(size, inputs, ends.length - inputs)
+    ends.sort(
+      (a, b) =>
+        Number(b.incoming) - Number(a.incoming) ||
+        Number(a.order < 0) - Number(b.order < 0) ||
+        a.order - b.order,
+    )
+    ends.forEach(({ tip, bend, order }, i) => {
+      // A straight connection has no bend to move.
+      if (order !== 0) tip[axis] = bend[axis] = center + offset(i)
+    })
+    // Clearance takes priority over symmetry. Revert the whole side if one line is blocked.
+    const other = boundaries.concat(
+      edges.filter((e) => !ends.some((end) => end.edge === e)).map((e) => e.points),
+    )
+    const siblings: Pt[][] = []
+    const spacing = tipSpacing(size, ends.length)
+    for (const { edge } of ends) {
+      if (
+        blocked(edge.points, cards, [], other) ||
+        blocked(edge.points, [], [], siblings, spacing)
+      ) {
+        for (const { tip, bend, original, order } of ends) {
+          if (order !== 0) tip[axis] = bend[axis] = original
+        }
+        break
+      }
+      siblings.push(edge.points)
+    }
   }
 }
 
@@ -954,6 +1038,7 @@ export function layout(model: Board, measure: Measure): Layout {
     stacks[column]?.push(tier)
   }
   const edges: Edge[] = []
+  const between: Edge[] = []
   const edge = (from: Placed, to: Placed, relation: Edge["relation"]) => {
     const link: Edge = {
       from: from.id,
@@ -963,6 +1048,7 @@ export function layout(model: Board, measure: Measure): Layout {
       points: [],
     }
     edges.push(link)
+    if (from.column !== to.column) between.push(link)
   }
   const actorIds: string[] = []
   const useActor = (id: string) => {
@@ -1117,6 +1203,32 @@ export function layout(model: Board, measure: Measure): Layout {
     }
   }
 
+  // Once even the minimum gap would be lost, give the view and its slice more room.
+  const incoming = Map.groupBy(between, (e) => e.to)
+  const outgoing = Map.groupBy(between, (e) => e.from)
+  const connections = (id: string) =>
+    (incoming.get(id)?.length ?? 0) + (outgoing.get(id)?.length ?? 0)
+  const growth = new Map<number, number>()
+  // A processor can receive both a query and a trigger from the same side.
+  for (const stacks of slots.values()) {
+    for (const processor of stacks.flat(2)) {
+      if (processor.kind !== "automation") continue
+      const inputs = incoming.get(processor.id) ?? []
+      if (inputs.length > 1) growth.set(processor.column, 2 * (inputs.length - 1) * LINE_SPACING)
+    }
+  }
+  for (const view of first.values()) {
+    if (view.kind !== "readModel") continue
+    const count = connections(view.id)
+    const minWidth = 2 * FAN + (count - 1) * CHANNEL_PAD
+    if (minWidth <= view.w) continue
+    const room = columns[view.column]?.cardsW ?? COL_W
+    view.w = minWidth
+    view.dx = (room - view.w) / 2
+    const needed = minWidth + 2 * PAD_X - room
+    growth.set(view.column, Math.max(growth.get(view.column) ?? 0, needed))
+  }
+
   // Every visible name gets up to two padded lines at its narrowest width.
   // Borrow from the gap first, keeping enough room for an arrowhead.
   const insets = new Map<string, number>()
@@ -1155,7 +1267,7 @@ export function layout(model: Board, measure: Measure): Layout {
         for (const { dx, reserve: _, ...b } of tier)
           boxes.push({
             ...b,
-            x: (columns[b.column]?.x ?? 0) + dx,
+            x: (columns[b.column]?.x ?? 0) + dx + (growth.get(b.column) ?? 0) / 2,
             y,
           })
         y += tierHeight(tier, slot) + STACK_GAP
@@ -1171,7 +1283,7 @@ export function layout(model: Board, measure: Measure): Layout {
     )
   const before = columns.map((col) => col.x)
   const rails = columns.filter(noted)
-  const extra = new Map<number, number>()
+  const extra = new Map(growth)
   for (const { index } of rails) extra.set(index, (extra.get(index) ?? 0) + NOTE_W + NOTE_GAP)
   const shiftAt = (x: number) =>
     [...extra].reduce((sum, [i, delta]) => sum + ((before[i] ?? 0) < x ? delta : 0), 0)
@@ -1183,6 +1295,7 @@ export function layout(model: Board, measure: Measure): Layout {
   const railX = new Map<Column, number>()
   for (const col of columns) {
     col.x += shiftAt(before[col.index] ?? 0)
+    col.cardsW += growth.get(col.index) ?? 0
     col.w += extra.get(col.index) ?? 0
     if (!rails.includes(col)) continue
     // A note stands NOTE_GAP right of the cards, and the column ends PAD_X after it, as it begins.
@@ -1267,18 +1380,25 @@ export function layout(model: Board, measure: Measure): Layout {
   }
   lanes(ids.filter((id) => !outside(id)))
 
-  const topH = slotHeight("middle:top")
-  const bottomH = slotHeight("middle:bottom")
-  const gap = topH > 0 && bottomH > 0 ? SLOT_GAP : 0
-  const middleH = lane(y, LANE_PAD + topH + gap + bottomH + LANE_PAD, () => {
+  // Commands can share a baseline with views in other slices. Only a
+  // query drawn in the same column needs a second tier.
+  const upper = slots.get("middle:top")
+  const lower = slots.get("middle:bottom")
+  const stacked = upper?.some((stack, i) => stack.length && lower?.[i]?.length)
+  if (!stacked) {
+    const shared = Math.max(inset("middle:top"), inset("middle:bottom"))
+    insets.set("middle:top", shared)
+    insets.set("middle:bottom", shared)
+  }
+  const offset = stacked ? slotHeight("middle:top") + SLOT_GAP : 0
+  const height = Math.max(slotHeight("middle:top"), offset + slotHeight("middle:bottom"))
+  const middleH = lane(y, height + 2 * LANE_PAD, () => {
     place("middle:top", y + LANE_PAD)
-    place("middle:bottom", y + LANE_PAD + topH + gap)
+    place("middle:bottom", y + LANE_PAD + offset)
   })
   rows.push({ id: "middle", label: "Interaction", kind: "middle", y, h: middleH })
   y += middleH
 
-  // The channel above the streams carries the arrows between columns that no direct route can take.
-  const channelTop = y
   for (const agg of model.aggregates) {
     const slot = `stream:${agg.id}`
     const h = lane(y, Math.max(slotHeight(slot), COMPACT_H) + 2 * LANE_PAD, () =>
@@ -1289,85 +1409,151 @@ export function layout(model: Board, measure: Measure): Layout {
   }
   lanes(ids.filter(outside))
 
-  // Every arrow takes the direct route, from the side of its source that faces its target to the
-  // side of its target that faces it, unless that crosses a card. Then it goes round: in its own
-  // column down the side of what stands between, between columns along the channel, each on its own
-  // line. Arrows between columns fan out where they share an end, leaving right of centre (or below
-  // it) and entering left (or above), so each one can be followed.
   const byId = new Map(boxes.map((b) => [b.id, b]))
   const ends = (e: Edge) => [byId.get(e.from), byId.get(e.to)] as [Box, Box]
-  const between = edges.filter((e) => {
-    const [a, b] = ends(e)
-    return a.column !== b.column
-  })
-  const fan = (key: "from" | "to", direction: 1 | -1) => {
-    const groups = new Map<string, Edge[]>()
-    for (const e of between) groups.set(e[key], [...(groups.get(e[key]) ?? []), e])
-    return (e: Edge) =>
-      groups.has(e[key]) ? direction * (FAN + (groups.get(e[key])?.indexOf(e) ?? 0) * FAN) : 0
-  }
-  const fanFrom = fan("from", 1)
-  const shared = fan("to", -1)
   const entering = apart(edges, byId)
-  const fanTo = (e: Edge) => shared(e) || entering(e)
+  const fan = (e: Edge, input: boolean) => {
+    const id = input ? e.to : e.from
+    const inputs = incoming.get(id) ?? []
+    const outputs = outgoing.get(id) ?? []
+    const group = input ? inputs : outputs
+    const i = group.indexOf(e)
+    if (i < 0) return input ? entering(e) : 0
+    const width = byId.get(id)?.w ?? CARD_W
+    if (inputs.length && outputs.length) {
+      const offset = arrowOffsets(width, inputs.length, outputs.length)
+      return offset(inputs.length + (input ? -i - 1 : i))
+    }
+    const direction = input ? -1 : 1
+    if (group.length * LINE_SPACING > width / 2 - FAN) {
+      return direction * arrowOffsets(width, group.length, 0)(i)
+    }
+    return direction * (i + 1) * LINE_SPACING
+  }
+  const fanFrom = (e: Edge) => fan(e, false)
+  const fanTo = (e: Edge) => fan(e, true)
   const cards = (): Rect[] => [
     ...boxes,
     ...columns.flatMap((c) => (c.notes ?? []).map((n) => ({ ...n, w: NOTE_W }))),
   ]
+  // Reserve every possible slice border, so selecting a slice never has to move a route.
+  const boundaries = columns.flatMap((col) =>
+    [col.x + SLICE_INSET, col.x + col.w - SLICE_INSET].map((x): Pt[] => [
+      [x, 0],
+      [x, Infinity],
+    ]),
+  )
   // The direct routes, in order, each clear of the ones before it.
-  const straight = () => {
-    const lines: Pt[][] = []
+  const straight = (reserved: Map<Edge, Pt[]>) => {
+    const lines: Pt[][] = [...boundaries, ...reserved.values()]
     return new Map(
       edges.map((e) => {
-        const route = direct(...ends(e), cards(), lines, fanFrom(e), fanTo(e))
+        if (reserved.has(e)) return [e, reserved.get(e)]
+        const [a, b] = ends(e)
+        const route = direct(a, b, cards(), lines, fanFrom(e), fanTo(e))
         if (route) lines.push(route)
         return [e, route]
       }),
     )
   }
 
-  // Whether a route crosses a card or another route does not change as everything below the
-  // channel moves down together, so the channel is as tall as the arrows that take it, and only those.
-  const planned = straight()
-  const channelled = between.filter((e) => !planned.get(e))
-  const channelH =
-    channelled.length > 0 ? 2 * CHANNEL_PAD + (channelled.length - 1) * CHANNEL_STEP : 0
-  for (const b of boxes) if (b.y >= channelTop) b.y += channelH
-  for (const r of rows) if (r.y >= channelTop) r.y += channelH
-  for (const col of columns) for (const n of col.notes ?? []) if (n.y >= channelTop) n.y += channelH
-  y += channelH
-
-  const channel = (e: Edge, a: Box, b: Box): Pt[] => {
-    const via = channelTop + CHANNEL_PAD + channelled.indexOf(e) * CHANNEL_STEP
-    const sx = a.x + a.w / 2 + fanFrom(e)
-    const sy = a.y > channelTop ? a.y : a.y + a.h
-    const tx = b.x + b.w / 2 + fanTo(e)
-    const up: Pt[] = [
-      [sx, sy],
-      [sx, via],
-      [tx, via],
-      [tx, b.y + b.h],
-    ]
-    if (!blocked(up, cards(), [a, b], [])) return up
-    const margin = (columns[b.column]?.x ?? 0) + 10 - fanTo(e) - FAN
-    const my = b.y + b.h / 2 + fanTo(e) + FAN
-    return [
-      [sx, sy],
-      [sx, via],
-      [margin, via],
-      [margin, my],
-      [b.x, my],
-    ]
+  // Make room for tracks only in the lanes that need them.
+  const insertSpace = (top: number, height: number) => {
+    if (height <= 0) return
+    for (const b of boxes) if (b.y >= top) b.y += height
+    for (const r of rows) if (r.y >= top) r.y += height
+    for (const col of columns) for (const n of col.notes ?? []) if (n.y >= top) n.y += height
+    y += height
   }
-  const routes = straight()
-  const drawn = [...routes.values()].filter((route) => route !== undefined)
+  // A view directly below its screen needs no turn. Other returns follow
+  // the bottom of the source lane, even when their labels shrink at Fit.
+  const returns = edges.filter((edge) => {
+    const [a, b] = ends(edge)
+    if (a.column !== b.column) return true
+    if (b.y >= a.y) return false
+    return edge.relation !== "display" || !direct(a, b, cards())
+  })
+  const tracks = new Map<Edge, number>()
+  for (const row of rows) {
+    const bottom = row.y + row.h
+    const stream = row.kind === "stream"
+    const spans = returns.flatMap((edge) => {
+      const [a, b] = ends(edge)
+      if (a.y < row.y || a.y >= bottom) return []
+      const left = Math.min(a.x, b.x)
+      const right = Math.max(a.x + a.w, b.x + b.w)
+      const distance = stream ? Math.abs(a.x + a.w / 2 - (b.x + b.w / 2)) : right - left
+      const approach = stream && edge.relation === "project" ? Math.sign(a.column - b.column) : 0
+      return [{ edge, left, right, source: a.x, distance, approach }]
+    })
+    if (!spans.length) continue
+
+    // Events appear in model order from left to right. Give the first event
+    // the deepest free tracks, nesting shorter runs inside its longest one.
+    spans.sort((a, b) => (stream ? a.source - b.source : 0) || b.distance - a.distance)
+    const levels: (typeof spans)[] = []
+    const obstacles = cards().filter((c) => c.y >= row.y && c.y < bottom)
+    let extra = 0
+    for (const span of spans) {
+      // Updates from opposite sides turn into separate ports on the same view.
+      let index = levels.findIndex((level) =>
+        level.every(
+          (other) =>
+            !shared(span.left, span.right, other.left, other.right) ||
+            (span.edge.to === other.edge.to && span.approach * other.approach < 0),
+        ),
+      )
+      if (index < 0) index = levels.push([]) - 1
+      levels[index]?.push(span)
+
+      // Only clear the cards and notes this run passes. Outside streams,
+      // keep the full band free for branches from commands to their events.
+      const track = bottom - (index + 1) * LINE_SPACING
+      for (const card of obstacles) {
+        if (stream && !shared(span.left, span.right, card.x, card.x + card.w)) continue
+        extra = Math.max(extra, card.y + card.h + TURN_CLEARANCE - track)
+      }
+    }
+    insertSpace(bottom, extra)
+    row.h += extra
+    for (const [i, level] of levels.entries()) {
+      for (const { edge } of level) tracks.set(edge, row.y + row.h - (i + 1) * LINE_SPACING)
+    }
+  }
+
+  const channel = (e: Edge, via: number, a: Box, b: Box): Pt[] => {
+    const sx = a.x + a.w / 2 + fanFrom(e)
+    const tx = b.x + b.w / 2 + fanTo(e)
+    const start: Pt[] = [
+      [sx, a.y + a.h],
+      [sx, via],
+    ]
+    const up: Pt[] = [...start, [tx, via], [tx, b.y + b.h]]
+    if (b.kind !== "automation" && a.column !== b.column && !blocked(up, cards(), [a, b], []))
+      return up
+    // Leave the processor's bottom edge free for the command it issues.
+    const x = a.x <= b.x ? b.x : b.x + b.w
+    const inputs = incoming.get(b.id) ?? []
+    const gap = DETOUR + Math.max(0, inputs.indexOf(e)) * LINE_SPACING
+    const margin = x + (a.x <= b.x ? -gap : gap)
+    const mid = b.y + b.h / 2
+    return [...start, [margin, via], [margin, mid], [x, mid]]
+  }
+  // Lane positions are final now. Reserve their dividers alongside the slice borders.
+  for (const row of rows)
+    boundaries.push([
+      [0, row.y],
+      [width, row.y],
+    ])
+  const routes = straight(new Map([...tracks].map(([e, via]) => [e, channel(e, via, ...ends(e))])))
+  const drawn = [...boundaries, ...routes.values()].filter((route) => route !== undefined)
   for (const e of edges) {
     const [a, b] = ends(e)
-    e.points =
-      routes.get(e) ?? (channelled.includes(e) ? channel(e, a, b) : around(a, b, cards(), drawn))
+    e.points = routes.get(e) ?? around(a, b, cards(), drawn)
     drawn.push(e.points)
   }
 
+  spaceArrows(edges, byId, cards(), boundaries)
   const specs: Spec[] = columns.flatMap((col) => {
     const view = col.slice.command ? undefined : col.slice.read_models?.[0]
     // An empty then says what happens: a state view's screen shows no rows; with no when, nothing.

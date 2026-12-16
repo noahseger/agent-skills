@@ -14,7 +14,7 @@ import {
 } from "../src/assemble.ts"
 import { toFeed } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
-import { connectionGroups, wording } from "../viewer/src/layout.ts"
+import { blocked, connectionGroups, type Pt, wording } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
 import { type C, d, m } from "./loose.ts"
 import { layout } from "./measure.ts"
@@ -50,6 +50,26 @@ test("the chess example assembles with nothing to fix, and its spec JSON validat
   const feed = toFeed(otbChess)
   assert.deepEqual([feed.errors, feed.warnings], [undefined, undefined])
   assert.deepEqual(validate(feed.model), [])
+})
+
+test("the chess model keeps the arrows clear of other cards and on separate tracks", () => {
+  const { boxes, edges, rows, columns } = layout(drawn(toFeed(otbChess)))
+  const lines: Pt[][] = []
+  for (const edge of edges) {
+    assert.ok(!blocked(edge.points, boxes, [], lines), `${edge.from} to ${edge.to}`)
+    lines.push(edge.points)
+    if (edge.relation !== "trigger") continue
+    const source = boxes.find((b) => b.id === edge.from)
+    const processor = boxes.find((b) => b.id === edge.to)
+    assert.ok(source && processor)
+    if (source.kind !== "event") continue
+    const lane = rows.find((r) => r.y <= source.y && r.y + r.h > source.y)
+    const column = columns[processor.column]
+    const rise = edge.points.at(-3)
+    assert.ok(lane && column && rise)
+    assert.ok(rise[0] > column.x && rise[0] < processor.x, processor.name)
+    assert.ok(rise[1] > lane.y && rise[1] < lane.y + lane.h, source.name)
+  }
 })
 
 test("load returns the named model the generators read", async () => {

@@ -9,12 +9,15 @@ import type { Message, Source } from "../src/types.ts"
 import { words } from "../src/types.ts"
 import type { Board } from "../viewer/src/board.ts"
 import {
+  ARROWHEAD,
   actorOf,
   around,
   type Box,
+  blocked,
   bounds,
   CARD_W,
   COL_W,
+  CORNER,
   type Column,
   cardHeader,
   cardLevel,
@@ -40,6 +43,7 @@ import {
   LABEL_W,
   LANE_FADE,
   LANE_PAD,
+  LINE_SPACING,
   labelScales,
   MARK_R,
   MAX_ZOOM,
@@ -53,6 +57,7 @@ import {
   noteBadges,
   outside,
   PAD,
+  type Pt,
   parse,
   parseClause,
   polyline,
@@ -271,11 +276,118 @@ test("List Completer reacts to Item Completed and only Complete List queries Tod
   const reads = out.edges.find((e) => e.from === search.id && e.to === command.id)
   assert.ok(reads?.dashed, "a dashed edge from the view to the command")
   assert.equal(reads.relation, "query")
+  const start = reads.points[0]
+  assert.equal(start?.[1], search.y + search.h, "leaves below the intervening views")
+  const end = reads.points.at(-1)
+  assert.ok(
+    end && end[1] === command.y + command.h && end[0] > command.x && end[0] < command.x + command.w,
+  )
   const trigger = out.edges.find(
     (e) => e.to === gear.id && byId.get(e.from)?.name === "ItemCompleted",
   )
   assert.ok(trigger)
   assert.equal(trigger.relation, "trigger")
+  const into = trigger.points.at(-1)
+  assert.deepEqual(into, [gear.x, gear.y + gear.h / 2], "a single input is centered")
+  const rise = trigger.points.at(-3)
+  const source = byId.get(trigger.from)
+  const lane = source && rowOf(source)
+  assert.ok(lane && lane.label === "Items")
+  assert.ok(rise && rise[0] > column.x && rise[0] < gear.x, "rises inside List Completer")
+  assert.equal(trigger.points.length, 5, "one turn out, one up and one into the processor")
+  const drop = rise[1] - (source.y + source.h)
+  const queryTurn = reads.points[1]
+  assert.ok(queryTurn)
+  const interaction = rowOf(search)
+  assert.ok(interaction)
+  assert.equal(interaction.y + interaction.h - queryTurn[1], LINE_SPACING)
+  assert.ok(drop >= 2 * CORNER, "the first bend has room for its full radius")
+  assert.ok(lane.y + lane.h - rise[1] >= LINE_SPACING, "clear of the next lane")
+  for (const index of [source.column, column.index]) {
+    const frame = bounds(out, { column: index })
+    assert.ok(frame && frame.y + frame.h >= rise[1], "Fit includes the turn at either end")
+  }
+})
+
+test("events update views from below regardless of which side the event is on", () => {
+  for (const e of out.edges.filter((e) => e.relation === "project")) {
+    const view = byId.get(e.to)
+    assert.ok(view)
+    assert.equal(e.points.at(-1)?.[1], view.y + view.h, view.name)
+  }
+})
+
+test("the earliest event gets the deepest available tracks, longest span first", () => {
+  const items = out.rows.find((row) => row.id === "stream:items")
+  assert.ok(items)
+  const routes = out.edges.flatMap((edge) => {
+    const source = byId.get(edge.from)
+    const target = byId.get(edge.to)
+    if (!source || !target || rowOf(source) !== items) return []
+    const bend = edge.points[1]
+    assert.ok(bend)
+    return [{ source: source.name, target: target.name, y: bend[1] }]
+  })
+  // All eight runs overlap between the last source and the first view.
+  routes.sort((a, b) => b.y - a.y)
+  assert.deepEqual(
+    routes.map(({ source, target }) => [source, target]),
+    [
+      ["ItemAdded", "ItemSearch"],
+      ["ItemAdded", "ListItems"],
+      ["ItemAdded", "TodoList"],
+      ["ItemCompleted", "ListCompleter"],
+      ["ItemCompleted", "ItemSearch"],
+      ["ItemCompleted", "ListItems"],
+      ["ItemDeleted", "ItemSearch"],
+      ["ItemDeleted", "ListItems"],
+    ],
+  )
+  for (const [i, route] of routes.entries())
+    assert.equal(route.y, items.y + items.h - (i + 1) * LINE_SPACING)
+})
+
+test("opposite approaches share a track while their turns into the view stay separate", () => {
+  const turn = (name: string) => {
+    const edge = out.edges.find((e) => byId.get(e.from)?.name === name && e.relation === "project")
+    const point = edge?.points.at(-2)
+    assert.ok(point)
+    return point
+  }
+  const [left, y] = turn("ListCreated")
+  const [right, opposite] = turn("ListCompleted")
+  assert.equal(opposite, y)
+  assert.ok(right - left >= LINE_SPACING)
+  assert.equal(turn("ListDeleted")[1], y - LINE_SPACING)
+})
+
+test("a taller event outside a track's span does not push it down", () => {
+  const added = out.boxes.find((b) => b.name === "ItemAdded" && !b.compact)
+  const deleted = out.boxes.find((b) => b.name === "ItemDeleted")
+  assert.ok(added && deleted)
+  const turn = out.edges.find((e) => e.from === deleted.id && byId.get(e.to)?.name === "ListItems")
+    ?.points[1]
+  assert.ok(turn)
+  assert.ok(turn[1] < added.y + added.h)
+  assert.ok(turn[1] >= deleted.y + deleted.h + 2 * CORNER)
+})
+
+test("a backward update clears the arrow recording its event and stays in frame", () => {
+  const event = out.boxes.find((b) => b.kind === "event" && b.name === "ListCompleted")
+  assert.ok(event)
+  const record = out.edges.find((e) => e.relation === "record" && e.to === event.id)
+  const update = out.edges.find((e) => e.relation === "project" && e.from === event.id)
+  assert.ok(record && update)
+  const [exit, bend, turn, tip] = update.points
+  assert.ok(exit && bend && turn && tip)
+  assert.equal(record.points.at(-1)?.[1], event.y)
+  assert.deepEqual(exit, [event.x + event.w / 2, event.y + event.h])
+  assert.equal(bend[0], exit[0])
+  assert.ok(bend[1] - exit[1] >= 2 * CORNER)
+  assert.ok(turn[0] < bend[0] && turn[1] === bend[1])
+  assert.ok(tip[0] === turn[0] && tip[1] < turn[1])
+  const source = bounds(out, { column: event.column })
+  assert.ok(source && source.y + source.h >= bend[1])
 })
 
 test("a view nothing draws in full still gets a reference card", () => {
@@ -296,6 +408,15 @@ test("lanes say what they are: the system lane is the automations, and an Extern
     "Items (Stream)",
     "Calendar (External)",
   ])
+})
+
+test("an unobstructed view-to-screen connection stays straight", () => {
+  const displays = out.edges.filter((e) => e.relation === "display")
+  assert.ok(displays.length)
+  for (const { points } of displays) {
+    assert.equal(points.length, 2)
+    assert.equal(points[0]?.[0], points[1]?.[0])
+  }
 })
 
 test("a screen is a wireframe of its command or its view", () => {
@@ -355,12 +476,61 @@ test("a table shows the columns that fit and counts the rest", () => {
   })
 })
 
-test("an edge leaving an element sits right of or below its centre, an edge entering left of or above it", () => {
+test("a side with only incoming arrows centers the group and preserves the order of turns", () => {
+  const items = out.boxes.find((b) => b.kind === "readModel" && b.name === "ListItems")
+  assert.ok(items)
+  const routes = out.edges.filter((e) => e.to === items.id).map((e) => e.points)
+  assert.equal(routes.length, 3)
+  // From the left, the line nearest the card must turn first.
+  routes.sort((a, b) => (a.at(-2)?.[1] ?? 0) - (b.at(-2)?.[1] ?? 0))
+  const center = items.x + items.w / 2
+  const ends = routes.map((points) => points.at(-1)?.[0])
+  assert.equal(LINE_SPACING, 20)
+  assert.deepEqual(ends, [center - LINE_SPACING, center, center + LINE_SPACING])
+  // Tracks between these turns may carry updates to other views.
+  let previous = -Infinity
+  for (const points of routes) {
+    const turn = points.at(-2)
+    assert.ok(turn && turn[1] - previous >= LINE_SPACING)
+    previous = turn[1]
+    assert.equal(points.at(-1)?.[1], items.y + items.h)
+    assert.equal(points.at(-1)?.[0], points.at(-2)?.[0])
+  }
+})
+
+test("a crowded view keeps every arrow on its bottom edge, tightening only when needed", () => {
+  const source = model.chapters[0]?.slices[1]
+  const view = model.chapters[1]?.slices[1]
+  assert.ok(source && view)
+  for (const count of [8, 10]) {
+    const trigger = Array.from({ length: count }, (_, i) => `ItemAdded${i}(listId)`)
+    const slices = [
+      ...trigger.map((event, i) => ({ ...source, name: `Add${i}`, events: [event] })),
+      { ...view, trigger },
+    ]
+    const drawn = layout({ ...model, chapters: [{ name: "Test", slices }] })
+    const target = drawn.boxes.find((b) => b.kind === "readModel")
+    assert.ok(target)
+    const tips = drawn.edges
+      .filter((e) => e.to === target.id)
+      .map((e) => {
+        const tip = e.points.at(-1)
+        assert.ok(tip && tip[1] === target.y + target.h)
+        assert.ok(tip[0] > target.x && tip[0] < target.x + target.w)
+        return tip[0]
+      })
+      .sort((a, b) => a - b)
+    assert.equal(tips.length, count)
+    const step = count === 8 ? 20 : 16
+    for (const [i, x] of tips.entries()) {
+      assert.equal(x, target.x + target.w / 2 + (i - (count - 1) / 2) * step)
+    }
+  }
+})
+
+test("outgoing arrows clear the straight incoming arrow on an event", () => {
   const created = out.boxes.find((b) => b.kind === "event" && b.name === "ListCreated")
-  const target = out.boxes.find(
-    (b) => b.kind === "readModel" && b.name === "TodoList" && !b.compact,
-  )
-  assert.ok(created && target)
+  assert.ok(created)
   for (const e of out.edges.filter((e) => e.from === created.id)) {
     const [x, y] = e.points[0] ?? ([0, 0] as const)
     assert.ok(
@@ -368,19 +538,56 @@ test("an edge leaving an element sits right of or below its centre, an edge ente
       "leaves right of or below centre",
     )
   }
-  const ends = out.edges
-    .filter((e) => e.to === target.id)
-    .map((e) => e.points.at(-1) ?? ([0, 0] as const))
-  for (const [x, y] of ends)
-    assert.ok(
-      x < target.x + target.w / 2 || y < target.y + target.h / 2,
-      "enters left of or above centre",
+})
+
+test("updates stay centred until queries need the space, then share the whole edge", () => {
+  for (const [queries, first, step, width] of [
+    [1, 54, 20, 168],
+    [2, 54, 20, 168],
+    [4, 16, 20, 168],
+    [8, 12, 144 / 11, 168],
+    [16, 12, 12, 252],
+  ] as const) {
+    const readers = Array.from({ length: queries - 1 }, (_, i) => ({
+      name: `Reader${i}`,
+      command: `ReadList${i}(listId)`,
+      reads: [{ name: "TodoList", processor: false, command: true }],
+      actor: "user",
+      aggregate: "lists",
+      tests: [],
+    }))
+    const drawn = layout({
+      ...model,
+      chapters: [...model.chapters, { name: "Readers", slices: readers }],
+    })
+    const view = drawn.boxes.find(
+      (b) => b.kind === "readModel" && b.name === "TodoList" && !b.compact,
     )
-  assert.equal(
-    new Set(ends.map(String)).size,
-    ends.length,
-    "each edge into TodoList has its own point",
-  )
+    assert.ok(view)
+    assert.equal(view.w, width)
+    const column = drawn.columns[view.column]
+    assert.ok(column)
+    assert.equal(view.x + width / 2, column.x + column.cardsW / 2)
+    const tips = (input: boolean) =>
+      drawn.edges
+        .filter((e) =>
+          input
+            ? e.relation === "project" && e.to === view.id
+            : e.relation === "query" && e.from === view.id,
+        )
+        .map((e) => {
+          const tip = e.points.at(input ? -1 : 0)
+          assert.ok(tip && tip[1] === view.y + view.h)
+          return tip[0] - view.x
+        })
+        .sort((a, b) => a - b)
+    const updates = tips(true)
+    const reads = tips(false)
+    assert.equal(updates.length, 4)
+    assert.equal(reads.length, queries)
+    for (const [i, x] of [...updates, ...reads].entries())
+      assert.ok(Math.abs(x - (first + i * step)) < 0.001, `${queries} queries, arrow ${i}`)
+  }
 })
 
 test("a direct route leaves the side facing its target and enters the side facing its source", () => {
@@ -418,7 +625,7 @@ test("a direct route leaves the side facing its target and enters the side facin
   )
 })
 
-test("a view feeding an automation in the next column goes straight across, and an arrow whose every direct route crosses a card takes the channel", () => {
+test("a processor keeps an adjacent query and a trigger separate up to its side", () => {
   const next = layout({
     name: "x",
     description: "",
@@ -453,6 +660,7 @@ test("a view feeding an automation in the next column goes straight across, and 
             actor: "system",
             aggregate: "notes",
             automation: "Syncer",
+            trigger: ["Captured(noteId)"],
             reads: [{ name: "ToSync", processor: true, command: false }],
             command: "SyncNote(noteId)",
             events: ["Synced(noteId)"],
@@ -468,34 +676,50 @@ test("a view feeding an automation in the next column goes straight across, and 
   assert.ok(view && gear && gear.column === view.column + 1)
   const reads = next.edges.find((e) => e.from === view.id && e.to === gear.id)
   assert.ok(reads)
-  assert.equal(reads.points[0]?.[0], view.x + view.w, "leaves the view's right side")
+  const lane = next.rows.find((r) => r.id === "middle")
+  assert.ok(lane)
+  assert.equal(reads.points[0]?.[1], view.y + view.h)
+  assert.equal(reads.points[1]?.[1], lane.y + lane.h - LINE_SPACING)
   assert.equal(reads.points.at(-1)?.[0], gear.x, "enters the automation's left side")
-  for (const [x, y] of reads.points) {
-    assert.ok(x >= view.x + view.w && x <= gear.x, "never doubles back")
-    assert.ok(y <= view.y + view.h, "never drops below the view")
-  }
-  const [lane, below] = [
-    next.rows.find((r) => r.id === "middle"),
-    next.rows.find((r) => r.kind === "stream"),
-  ]
-  assert.equal(
-    below?.y,
-    (lane?.y ?? 0) + (lane?.h ?? 0),
-    "no arrow takes the channel, so there is none",
-  )
-
-  // ItemAdded feeds ListItems five columns on: every direct route crosses a card, so it takes the
-  // channel between the Interaction lane and the streams.
-  const added = out.boxes.find((b) => b.kind === "event" && b.name === "ItemAdded" && !b.compact)
-  const items = out.boxes.find((b) => b.kind === "readModel" && b.name === "ListItems")
-  const middle = out.rows.find((r) => r.id === "middle")
-  const stream = out.rows.find((r) => r.kind === "stream")
-  assert.ok(added && items && middle && stream)
-  const fed = out.edges.find((e) => e.from === added.id && e.to === items.id)
+  const trigger = next.edges.find((e) => e.to === gear.id && e.relation === "trigger")
+  assert.ok(trigger)
+  assert.equal(trigger.points.at(-1)?.[0], gear.x)
+  // The short side can tighten the tips, but the two rises keep full spacing.
+  assert.notDeepEqual(trigger.points.at(-1), reads.points.at(-1))
   assert.ok(
-    fed?.points.some(([, y]) => y > middle.y + middle.h && y < stream.y),
-    "runs in the channel",
+    !blocked(trigger.points.slice(0, -1), [], [], [reads.points.slice(0, -1)], LINE_SPACING),
   )
+})
+
+test("each update turns up inside the receiving slice and its source stream", () => {
+  for (const edge of out.edges.filter((e) => e.relation === "project")) {
+    const event = byId.get(edge.from)
+    const view = byId.get(edge.to)
+    const turn = edge.points.at(-2)
+    assert.ok(event && view && turn)
+    const row = rowOf(event)
+    assert.ok(row && row.kind === "stream")
+    assert.ok(
+      turn[1] >= row.y + LINE_SPACING && turn[1] <= row.y + row.h - LINE_SPACING,
+      event.name,
+    )
+    assert.ok(turn[0] >= view.x && turn[0] <= view.x + view.w, view.name)
+    const frame = bounds(out, { column: view.column })
+    assert.ok(frame && frame.y + frame.h >= row.y + row.h)
+    assert.equal(frame.w, out.columns[view.column]?.w)
+  }
+})
+
+test("a view keeps every contributing stream visible without lighting unrelated streams", () => {
+  for (const [name, streams] of [
+    ["ItemSearch", ["stream:items"]],
+    ["ListItems", ["stream:items"]],
+    ["TodoList", ["stream:items", "stream:lists"]],
+  ] as const) {
+    const column = out.columns.findIndex((c) => c.label === name)
+    const used = usedLanes(out, { column })
+    assert.deepEqual([...used].filter((id) => id.startsWith("stream:")).sort(), streams)
+  }
 })
 
 test("every line a card draws stands inside it, top to bottom, compact and full, for every kind", () => {
@@ -548,6 +772,13 @@ test("a repeated command opens its fields even when an automation shares its nam
   const ref = out.boxes.find((b) => b.kind === "command" && b.name === "AddItem" && b.compact)
   assert.ok(ref)
   assert.equal(firstCard(out, ref)?.id, ref.canonical)
+})
+
+test("commands and views in separate columns share the interaction row", () => {
+  const tops = out.boxes
+    .filter((b) => b.kind === "command" || b.kind === "readModel")
+    .map((b) => b.y)
+  assert.equal(new Set(tops).size, 1)
 })
 
 test("a later appearance of an element is collapsed and points at the first", () => {
@@ -746,6 +977,87 @@ test("equal visible line counts have equal vertical insets regardless of hidden 
       assert.ok(Math.abs(inset - pad) < 1e-8, `${card.name} at ${scale}: ${inset}`)
     }
   }
+})
+
+test("return arrows leave below and use the lowest free tracks at every zoom", () => {
+  const original = out.edges.map((e) => e.points.map((p) => [...p]))
+  for (const scale of [1, 0.81, 0.727, 0.586, 0.403, 0.342, 0.32, MIN_NAME_WIDTH / CARD_W]) {
+    const drawing = scale === 1 ? out : summaryDrawing(out, scale, measure)
+    const tracks = new Map<string, Set<number>>()
+    for (const edge of drawing.edges) {
+      if (!["project", "trigger", "query", "poll"].includes(edge.relation)) continue
+      const box = drawing.boxes.find((b) => b.id === edge.from)
+      assert.ok(box)
+      const lane = rowOf(byId.get(box.id) ?? box)
+      const [start, bend, rise] = edge.points
+      assert.ok(lane && start && bend && rise)
+      assert.equal(start[1], box.y + box.h, box.name)
+      assert.equal(start[0], bend[0])
+      assert.ok(bend[1] > start[1])
+      assert.equal(bend[1], rise[1])
+      const gaps = tracks.get(lane.id) ?? new Set<number>()
+      gaps.add(lane.y + lane.h - bend[1])
+      tracks.set(lane.id, gaps)
+    }
+    for (const [id, gaps] of tracks) {
+      const sorted = [...gaps].sort((a, b) => a - b)
+      assert.deepEqual(
+        sorted,
+        sorted.map((_, i) => (i + 1) * LINE_SPACING),
+        id,
+      )
+    }
+  }
+  assert.deepEqual(
+    out.edges.map((e) => e.points),
+    original,
+  )
+})
+
+test("Fit aligns summaries by row and keeps both ends of the List Completer arrow attached", () => {
+  const k = 0.433
+  const drawing = summaryDrawing(out, k, measure)
+  const processor = drawing.boxes.find((b) => b.name === "ListCompleter")
+  const command = drawing.boxes.find((b) => b.name === "CompleteList")
+  assert.ok(processor && command)
+  for (const box of [processor, command]) {
+    const original = byId.get(box.id)
+    assert.ok(original)
+    assert.ok(box.h * k >= 2 * (SUMMARY_LINE + SUMMARY_PAD) - 1e-8)
+    assert.equal(box.x, original.x)
+    const center = box.y + box.h / 2
+    for (const peer of drawing.boxes.filter((b) => byId.get(b.id)?.y === original.y))
+      assert.ok(Math.abs(peer.y + peer.h / 2 - center) < 1e-8, peer.name)
+  }
+  const link = drawing.edges.find((e) => e.from === processor.id && e.to === command.id)
+  assert.ok(link)
+  assert.ok(Math.abs((link.points[0]?.[1] ?? 0) - processor.y - processor.h) < 1e-8)
+  assert.equal(link.points.at(-1)?.[1], command.y)
+  const trigger = drawing.edges.find((e) => e.to === processor.id)
+  assert.deepEqual(trigger?.points.at(-1), [processor.x, processor.y + processor.h / 2])
+  assert.ok((byId.get(processor.id)?.h ?? 0) < processor.h, "preserve the detail size")
+})
+
+test("stacked summary cards leave room for an arrowhead", () => {
+  const stacked = layout({
+    ...model,
+    chapters: [
+      {
+        name: "Views",
+        slices: [
+          {
+            name: "Lists",
+            actor: "user",
+            aggregate: "lists",
+            read_models: ["ListCompleter", "AddItem"],
+            tests: [],
+          },
+        ],
+      },
+    ],
+  })
+  const [top, bottom] = summaryDrawing(stacked, 0.43, measure).boxes
+  assert.ok(top && bottom && bottom.y - top.y - top.h >= ARROWHEAD)
 })
 
 test("a long name wraps inside its card, which grows to hold it; a note is as tall as its text", () => {
@@ -1446,6 +1758,31 @@ test("a slice's navigation row shows the kind of its most serious note", () => {
   assert.equal(out.columns.find((c) => c.label === "AddItem")?.note, undefined)
 })
 
+test("parallel arrows, slice outlines and swimlane dividers share the same spacing", () => {
+  const lines = out.columns.flatMap((col) =>
+    [col.x + SLICE_INSET, col.x + col.w - SLICE_INSET].map((x): Pt[] => [
+      [x, 0],
+      [x, out.height],
+    ]),
+  )
+  for (const row of out.rows)
+    lines.push([
+      [0, row.y],
+      [out.width, row.y],
+    ])
+  for (const scale of [1, 0.81, 0.686, 0.4, MIN_NAME_WIDTH / CARD_W]) {
+    const drawing = scale === 1 ? out : summaryDrawing(out, scale, measure)
+    const reserved = [...lines]
+    for (const e of drawing.edges) {
+      assert.ok(
+        !blocked(e.points, [], [], reserved, LINE_SPACING),
+        `${e.from} to ${e.to} at ${scale}`,
+      )
+      reserved.push(e.points)
+    }
+  }
+})
+
 test("field rows have matching insets at the divider and card bottom", () => {
   for (const box of out.boxes) {
     const card = face(box)
@@ -1658,5 +1995,9 @@ test("an arrow that goes round goes up the left side and down the right, clear o
     down.map(([x]) => x),
     [10, 26, 26, 10],
   )
-  assert.equal(around(above, below, [], [down])[1]?.[0], 34, "its own line beside the first")
+  assert.equal(
+    around(above, below, [], [down])[1]?.[0],
+    26 + LINE_SPACING,
+    "its own line beside the first",
+  )
 })
