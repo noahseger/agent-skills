@@ -104,7 +104,28 @@ npm ci && npm run build
 npm run view -- examples/todo-app
 ```
 
-It opens the browser. Click a card for its notes and specifications. Stop it with Ctrl-C.
+It opens the browser. Select a card for its notes and specifications. Follow a connection to
+see what it affects. Use Back to return to the previous selection and canvas position.
+Select the model name to return to the overview. The button beside the name opens
+the full description, checks and notes.
+
+Hover over a connection
+in the inspector or focus it with the keyboard to highlight that route. Hover over a
+card to see all its connections. Follow the arrowheads for direction. Dashed arrows indicate queries or polling. Open Legend to
+match the symbols to the elements in your model.
+
+Use the left and right arrows to move between slices. Press `F` to fit the whole model.
+Browse slices at that scale, then press `F` again to zoom to the current slice or return
+to your previous view if you stayed put. Zoom in with `=` or `+`, zoom out with `-`,
+and reset the canvas to 100% with `0`. Use your browser's page zoom to enlarge the
+navigation and inspector too.
+
+Legend (`L`) and Shortcuts (`S`) can stay open together below the chapters.
+Press `Esc` to deselect while keeping both guides open.
+On narrow screens, tap Chapters beside the zoom controls to open the sidebar.
+The viewer follows your system appearance by default. Select Light, Dark or Default
+in the header to change the preference for this browser.
+Stop the server with Ctrl-C.
 
 ### 2. Install
 
@@ -572,7 +593,17 @@ The processor hears `PriceChanged`, queries the carts that hold the product, and
 `ArchiveItem` per row, its `aggregateId` from the row and its `productId` from the event. The
 handler sees only the command: from `.command()` on, the mapping's argument holds the command and
 the rows the slice queries after it. So the handler reads the one row its command is for, and
-`ItemArchived.itemId` flows from that row. The processor takes its name from the automation slice.
+`ItemArchived.itemId` flows from that row. The pink processor takes its name from the
+automation slice. Name it for what it does.
+
+Select the processor to see what triggers it, which views it queries and which command it issues.
+Follow the command to see which views it queries and which events it records. A view lists both
+processors and commands under **Queried by**.
+
+Each specification shows the field values for **Given**, **When** and **Then** together.
+An example with no `when` and `then: []` covers
+the case where the processor skips the command. Add an open question to the slice with
+`.note("What if the cart no longer contains the product?", "question")`.
 
 The second form polls a view of the work to do. From a hotel model:
 
@@ -751,7 +782,8 @@ Naming is yours: nothing checks the conventions above.
 | a chapter | the slice's `context`. A slice in no chapter has none |
 | an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view in a `STATE_VIEW` |
 | a command, event, view | an `Element` of type `COMMAND`, `EVENT`, `READMODEL`, in each slice that uses it, with `fields` and `dependencies` along the slice's arrows |
-| an automation's gear | an `AUTOMATION` element in `processors`, named after the slice: what starts it points at it, it points at the command |
+| a processor | an `AUTOMATION` element in `processors`, named after the slice. Its trigger points to it and it points to the command |
+| `.query()` | a `READMODEL` with a dependency pointing to the processor before `.command()` or to the command after it. A view queried at both steps has both dependencies |
 | a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are the command's, or a state view's `.context()` |
 | `.service()` | `service` and `apiEndpoint` on the command, or on the view a state view shows |
 | a stream | each event's `aggregate`, and the slice's `aggregates`: the streams it records into. A slice that records nothing names none |
@@ -832,10 +864,10 @@ left to do.` An example used above its declaration is one line per file, listing
 When a module throws, the model doesn't load and `generated/d.d.ts` lacks what the modules declare
 after it, so the log leaves out the names it lacks.
 
-The picture marks the same: a red ring for an error, a yellow ring for a warning, on the
-slice in the navigation, its column heading and the card it is about. A selected slice or card
-lists its own in plain words in the panel beside the board; the model's name in the header lists
-them all. `E` steps to the next slice with a red dot and `W` to the next with a yellow one; `Shift` steps back.
+The viewer marks errors with a circled cross and warnings with a triangle on the navigation
+row, column heading and affected card. Select a slice or card for its messages, or the model
+name for all messages. Press `E` for the next error or `W` for the next warning. Hold `Shift`
+to step back.
 
 `view` and `export` also draw a model written as spec JSON, by hand or extracted from a running
 system. They draw it as far as it goes, and list each place it breaks the schema as an error, as
@@ -859,6 +891,8 @@ npm test
 viewer and the package, runs the node tests, and lints the generated proto. Each example, each test
 fixture and `test/typecheck` is a model with its own `tsconfig.json` and `generated/`; after
 changing one, `npm run types -- examples/todo-app` writes its file again.
+
+For viewer changes, see the [design principles and visual checks](viewer/README.md).
 
 To model against the checkout, with nothing published, build it once and install it into a new
 repository by path. npm links the directory, so the next save picks up a rebuild of the

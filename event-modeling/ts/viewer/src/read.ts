@@ -278,7 +278,7 @@ export function read(written: Feed): Board {
       el.description === undefined ? [] : [{ text: el.description, kind: "info" }]
     const own = [...described, ...said(el.comments)]
     if (own.length > 0) notes[el.title] = own
-    if (names(el).length > 0) fields[el.title] = fieldsOf(row(el))
+    if (el.type !== "SCREEN" && names(el).length > 0) fields[el.title] = fieldsOf(row(el))
   }
 
   const boardSlice = (s: SpecSlice): BoardSlice => {
@@ -310,6 +310,7 @@ export function read(written: Feed): Board {
     const laneOf = [...recorded, ...heard].find((e) => !external(e) && e.aggregate !== undefined)
     const out: BoardSlice = {
       id: s.id,
+      sliceType: s.sliceType,
       name: s.title,
       actor,
       aggregate: laneOf?.aggregate !== undefined ? slug(laneOf.aggregate) : fallback,
@@ -339,7 +340,10 @@ export function read(written: Feed): Board {
     if (calls.length > 0) out.calls = calls
     if (reads.length > 0) out.reads = reads
     if (shows.length > 0) out.read_models = shows.map(element)
-    if (shows.length > 0 && screen && names(screen).length > 0) out.context = names(screen)
+    if (shows.length > 0 && screen) {
+      const inputs = fieldsOf(row(screen))
+      if (inputs.length) out.context = inputs
+    }
     if (polled) out.polls = polled.title
     const own = said(s.comments)
     if (own.length > 0) out.notes = own

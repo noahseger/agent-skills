@@ -12,6 +12,7 @@ const props = withDefaults(
     x: number
     lines?: number
     line?: number
+    centered?: boolean
   }>(),
   { lines: 1, line: 15 },
 )
@@ -25,6 +26,6 @@ const cut = computed(() => bare(shown.value.join("")) !== bare(props.text))
 <template>
   <text :x="x">
     <title v-if="cut">{{ text }}</title>
-    <tspan v-for="(l, i) in shown" :key="i" :x="x" :dy="i === 0 ? 0 : line">{{ l }}</tspan>
+    <tspan v-for="(l, i) in shown" :key="i" :x="x" :dy="i === 0 ? (centered ? -(shown.length - 1) * line / 2 : 0) : line">{{ l }}</tspan>
   </text>
 </template>

@@ -14,39 +14,72 @@ import {
   type Box,
   bounds,
   CARD_W,
+  COL_W,
   type Column,
+  cardHeader,
+  cardLevel,
+  chapterBand,
   crumbs,
   direct,
+  FIELD_BASELINE,
+  FIELD_H,
+  FIELD_INSET,
   face,
+  firstCard,
   fitColumns,
   fitLines,
   fitTo,
   fromHash,
   grouped,
+  gutter,
   hashOf,
+  ICON_SIZE,
+  inspectorLabel,
   KIND,
   type Kind,
+  LABEL_W,
+  LANE_FADE,
   LANE_PAD,
+  labelScales,
+  MARK_R,
   MAX_ZOOM,
+  MIN_NAME_WIDTH,
+  modelNotes,
+  NAME_H,
   NOTE_GAP,
   NOTE_W,
+  nameHeight,
   nextMark,
+  noteBadges,
   outside,
+  PAD,
   parse,
   parseClause,
   polyline,
+  proseValue,
+  REF_W,
+  SLICE_INSET,
   STICKY_GAP,
   STICKY_LINES,
+  SUMMARY_LINE,
+  SUMMARY_PAD,
   served,
   shortIds,
+  sliceHeader,
   source,
   stickies,
+  summaryDrawing,
+  summaryHeader,
+  summaryLines,
+  summaryText,
+  TABLE_PAD,
   TITLE_LINE,
   titled,
   usedLanes,
   valueLines,
   wording,
   wrap,
+  zoomLevel,
 } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
 import { layout, measure } from "./measure.ts"
@@ -63,6 +96,20 @@ const byId = new Map(out.boxes.map((b) => [b.id, b]))
 const rowOf = (b: { y: number; h: number }) =>
   out.rows.find((r) => b.y >= r.y && b.y + b.h <= r.y + r.h)
 
+test("the inspector distinguishes each slice pattern from the role of its selected card", () => {
+  for (const [index, pattern, kind, role] of [
+    [0, "state change", "command", "command"],
+    [5, "state view", "readModel", "view"],
+    [8, "automation", "automation", "processor"],
+    [9, "translation", "automation", "processor"],
+  ] as const) {
+    const type = out.columns[index]?.slice.sliceType
+    assert.equal(inspectorLabel("slice", type), pattern)
+    assert.equal(inspectorLabel(kind, type), role)
+  }
+  assert.equal(inspectorLabel("slice"), "slice")
+})
+
 test("parse reads a name, its fields, and the key columns", () => {
   assert.deepEqual(parse("TodoList(*userId, *listId, name)"), {
     name: "TodoList",
@@ -70,6 +117,16 @@ test("parse reads a name, its fields, and the key columns", () => {
     keys: ["userId", "listId"],
   })
   assert.deepEqual(parse("ListCompleter"), { name: "ListCompleter", fields: [], keys: [] })
+})
+
+test("specification words read as prose while identifiers and notation stay monospaced", () => {
+  assert.equal(proseValue("title", "Café au lait"), true)
+  assert.equal(proseValue("sideToMove", "white"), true)
+  assert.equal(proseValue("userId", "alice"), false)
+  assert.equal(proseValue("count", "2"), false)
+  assert.equal(proseValue("done", "false"), false)
+  assert.equal(proseValue("position", "r5k1/pp3ppp/2p5/8/8/2P2N2/PP3PPP/R5K1 w - - 6 22"), false)
+  assert.equal(proseValue("items", "[{name: Milk}]"), false)
 })
 
 test("parseClause gives one line per field, and a rejection its message", () => {
@@ -288,9 +345,12 @@ test("a table shows the columns that fit and counts the rest", () => {
   assert.ok(columns.length >= 2 && columns.length < 5)
   assert.equal(more, 5 - columns.length)
   const last = columns.at(-1)
-  assert.ok(last && last.x + last.w <= 144 - 26, "room is left for the +n")
+  const countWidth = measure(`+${more}`, "table") + TABLE_PAD / 2
+  assert.ok(last && last.x + last.w <= 144 - countWidth, "room is left for the +n")
+  const fit = fitColumns(["A", "B", "C", "D"], 50, measure)
+  assert.equal(fit.columns.length, 2, "only reserve the space the count actually needs")
   assert.deepEqual(fitColumns(["a"], 144, measure), {
-    columns: [{ name: "a", x: 0, w: 5.2 + 12 }],
+    columns: [{ name: "a", x: 0, w: measure("a", "table") + TABLE_PAD }],
     more: 0,
   })
 })
@@ -445,6 +505,7 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
       for (const title of [["One"], ["Two", "Lines"]]) {
         const box = {
           kind,
+          w: CARD_W,
           title,
           fields: ["id", "name"],
           detail: "SomeService",
@@ -454,7 +515,8 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           table: ["id", "name"],
         }
         const at = face(box)
-        const titleEnd = at.title + (title.length - 1) * TITLE_LINE + TEXT_DROP
+        const header = cardHeader({ title, w: CARD_W, h: at.h }, 1)
+        const titleEnd = header.y + (title.length - 0.5) * TITLE_LINE
         const tops = [
           titleEnd,
           ...(at.detail === undefined ? [] : [at.detail + TEXT_DROP]),
@@ -482,6 +544,12 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
   }
 })
 
+test("a repeated command opens its fields even when an automation shares its name", () => {
+  const ref = out.boxes.find((b) => b.kind === "command" && b.name === "AddItem" && b.compact)
+  assert.ok(ref)
+  assert.equal(firstCard(out, ref)?.id, ref.canonical)
+})
+
 test("a later appearance of an element is collapsed and points at the first", () => {
   const [full, ...later] = out.boxes.filter((b) => b.name === "ItemAdded" && b.kind === "event")
   assert.equal(later.length, 1)
@@ -489,6 +557,41 @@ test("a later appearance of an element is collapsed and points at the first", ()
   for (const b of later) {
     assert.ok(b.compact)
     assert.equal(b.canonical, full.id)
+  }
+})
+
+test("compact notes follow the visible card, independent of paper height and slice notes", () => {
+  const copy: Board = JSON.parse(JSON.stringify(model))
+  const slice = copy.chapters[0]?.slices[0]
+  assert.ok(slice)
+  slice.notes = [{ kind: "info", text: "Slice" }]
+  copy.notes.CreateList = [{ kind: "question", text: "Command" }]
+  copy.notes.ListCreated = [
+    { kind: "info", text: "Short" },
+    { kind: "question", text: "Does a longer note change the position of any of the badges?" },
+    { kind: "critical", text: "Urgent" },
+  ]
+  const drawn = layout(copy)
+  for (const scale of [0.81, 0.57, 0.35, 0.3, 0.1]) {
+    const { boxes } = zoomLevel(scale) === "names" ? summaryDrawing(drawn, scale, measure) : drawn
+    const event = boxes.find((b) => b.name === "ListCreated" && b.notes)
+    const command = boxes.find((b) => b.kind === "command" && b.name === "CreateList")
+    assert.ok(event && command)
+    const badges = noteBadges(drawn, boxes, scale, measure)
+    assert.equal(badges.find((n) => n.text === "Command")?.y, command.y + command.h / 2)
+    assert.ok(badges.some((n) => n.text === "Slice" && n.y < command.y))
+    const group = badges.filter((n) => n.subject === "List Created")
+    assert.equal(group.length, scale >= 0.35 ? 3 : 1)
+    for (const [i, badge] of group.entries()) {
+      assert.equal(badge.y, event.y + event.h / 2)
+      const prev = group[i - 1]
+      if (prev) assert.ok((badge.x - prev.x) * scale >= 2 * MARK_R + SUMMARY_PAD - 1e-8)
+    }
+    if (group.length === 1) {
+      assert.equal(group[0]?.kind, "critical")
+      assert.equal(group[0]?.count, scale === 0.3 ? 3 : undefined)
+      assert.equal(group[0]?.text, copy.notes.ListCreated.map((n) => n.text).join("\n"))
+    }
   }
 })
 
@@ -510,6 +613,13 @@ test("an element's notes stand in a rail beside its slice, level with its first 
   const col = drawn.columns[full.column]
   const [info, question] = col?.notes ?? []
   assert.ok(col && info && question)
+  for (const scale of [0.1, 0.5, 1]) {
+    const header = sliceHeader(col, scale, 8)
+    const centre: number = (col.x + col.w / 2) * scale + header.textX
+    assert.ok(Math.abs(centre - (full.x + full.w / 2) * scale) < 1e-9)
+    assert.equal(header.width, (col.w - 2 * SLICE_INSET) * scale)
+    assert.equal(header.radius, 8 * scale, "the header follows the outline at every zoom")
+  }
   assert.deepEqual([info.kind, question.kind], ["info", "question"])
   assert.equal(info.subject, "Item Added", "its tooltip names what it is about")
   assert.equal(
@@ -532,6 +642,110 @@ test("an element's notes stand in a rail beside its slice, level with its first 
   const [ui, command] = drawn.boxes.filter((b) => b.name === "CreateList")
   assert.deepEqual([ui?.kind, ui?.notes], ["ui", undefined], "a screen named by its method")
   assert.equal(command?.notes?.[0]?.kind, "critical")
+})
+
+test("a card title shares one row with its icon, issue badge and optional link", () => {
+  const name = "IllegalMoveForfeiter"
+  for (const linked of [false, true]) {
+    for (const marked of [false, true]) {
+      const lines = titled({ name }, CARD_W, linked, measure, marked)
+      const room = CARD_W - 2 * PAD - 22 - (linked ? 26 : 0) - (marked ? 18 : 0)
+      assert.equal(lines.join("").replaceAll(" ", ""), name)
+      for (const line of lines) assert.ok(measure(line, "title") <= room, line)
+    }
+  }
+  const card = face({ kind: "command", title: ["Add Item"], fields: [], compact: true })
+  assert.equal(card.h, 2 * PAD + ICON_SIZE)
+})
+
+test("the first title line anchors the icon even when the name wraps", () => {
+  const title = ["Delete", "List"]
+  const box = { title, w: CARD_W, h: 2 * PAD + ICON_SIZE + TITLE_LINE }
+  assert.equal(cardHeader(box, 1).y, PAD + ICON_SIZE / 2)
+  const scale = 0.7
+  const header = cardHeader(box, scale)
+  assert.ok(header.icon > 0)
+  assert.ok(Math.abs(header.y * scale + header.line / 2 - (box.h * scale) / 2) < 1e-8)
+})
+
+test("single-line processors share a height and baseline at detail and summary zoom", () => {
+  for (const drawing of [out, summaryDrawing(out, 0.8, measure)]) {
+    const processors = drawing.boxes.filter((box) => box.kind === "automation")
+    assert.deepEqual(
+      processors.map((box) => box.name),
+      ["ListCompleter", "AddItem"],
+    )
+    const [long, short] = processors
+    assert.ok(long && short)
+    assert.equal(long.h, 2 * PAD + 16)
+    assert.deepEqual([long.y, long.h], [short.y, short.h])
+  }
+})
+
+test("a name wraps before truncation on short and tall cards across summary zoom", () => {
+  const processor = out.boxes.find((box) => box.name === "ListCompleter")
+  const command = out.boxes.find((box) => box.name === "CompleteList")
+  const event = out.boxes.find((box) => box.name === "ItemAdded" && box.compact)
+  assert.ok(processor && command && event)
+  const cards: Box[] = [processor, command, event]
+  for (const scale of [0.35, 0.375, 0.4, 0.41, 0.42, 0.43]) {
+    const drawing = summaryDrawing(out, scale, measure)
+    for (const original of cards) {
+      const card = drawing.boxes.find((b) => b.id === original.id)
+      assert.ok(card)
+      const header = summaryHeader(card.w, scale)
+      const { room, font } = header
+      const count = summaryLines(card.h, scale, header)
+      const name = summaryText(card)
+      const lines = fitLines(name, room, count, (s) => measure(s, font))
+      assert.equal(lines.join(" "), name, `${name} at ${scale}`)
+    }
+  }
+})
+
+test("even the narrowest readable summary can wrap with both insets intact", () => {
+  const scale = MIN_NAME_WIDTH / CARD_W
+  const { boxes } = summaryDrawing(out, scale, measure)
+  for (const card of boxes) {
+    const header = summaryHeader(card.w, scale)
+    const lines = wrap(summaryText(card), header.room, (s) => measure(s, header.font))
+    const height = Math.min(2, lines.length) * header.line + 2 * header.pad
+    assert.ok(card.h * scale >= height - 1e-8, card.name)
+  }
+})
+
+test("a summary line needs room for its inset before it can be shown", () => {
+  const header = summaryHeader(CARD_W, 0.29)
+  const twoLines = 2 * header.line
+  assert.equal(summaryLines(twoLines, 1, header), 1)
+  assert.equal(summaryLines(twoLines + 2 * header.pad, 1, header), 2)
+})
+
+test("only a name that wraps grows a second line at Fit", () => {
+  const scale = fitTo(out, null, { w: 1208, h: 794 }, measure)?.k
+  assert.ok(scale)
+  const [long, short] = summaryDrawing(out, scale, measure).boxes.filter(
+    (b) => b.kind === "automation",
+  )
+  assert.ok(long && short)
+  assert.equal(long.title.length, 2)
+  assert.equal(short.title.length, 1)
+  assert.ok(long.h * scale >= 2 * SUMMARY_LINE)
+  assert.ok(short.h * scale < 2 * SUMMARY_LINE)
+})
+
+test("equal visible line counts have equal vertical insets regardless of hidden fields", () => {
+  for (const scale of [0.375, 0.4, 0.433, 0.45, 0.75]) {
+    const { boxes } = summaryDrawing(out, scale, measure)
+    const cards = boxes.filter((b) => ["ListCompleter", "CompleteList"].includes(b.name))
+    assert.equal(cards.length, 2)
+    for (const card of cards) {
+      const { line, font, room, pad } = summaryHeader(card.w, scale)
+      const lines = wrap(summaryText(card), room, (s) => measure(s, font))
+      const inset = (card.h * scale - lines.length * line) / 2
+      assert.ok(Math.abs(inset - pad) < 1e-8, `${card.name} at ${scale}: ${inset}`)
+    }
+  }
 })
 
 test("a long name wraps inside its card, which grows to hold it; a note is as tall as its text", () => {
@@ -850,6 +1064,7 @@ test("a command's outcomes stand side by side in their lane, each joined to the 
   assert.ok(synced.x + synced.w < failed.x, "apart, left to right")
   assert.ok(synced.x >= column.x && failed.x + failed.w <= column.x + column.w)
   assert.equal(command.x + command.w / 2, column.x + column.w / 2, "the command is centred above")
+  assert.equal(sliceHeader(column, 1, 8).textX, 0, "the heading spans both outcomes")
   for (const outcome of [synced, failed])
     assert.ok(both.edges.some((e) => e.from === command.id && e.to === outcome.id))
 })
@@ -1107,6 +1322,10 @@ test("the header's path names the model, then the selected chapter, the slice an
     { level: "chapter", text: "List Management", to: { chapter: 0 } },
     { level: "slice", text: "Add Item", to: { column: 1 } },
   ])
+  assert.equal(
+    text(crumbs("Todo", out, { column: 1, kind: "command", name: "AddItem" })),
+    "Todo › List Management › Add Item › Command",
+  )
   const added = out.boxes.find((b) => b.column === 1 && b.kind === "event")
   assert.ok(added)
   assert.equal(
@@ -1145,16 +1364,22 @@ test("a value shows each UUID in it by its first group, and anything else as it 
   assert.equal(shortIds("6f1c2d4e-0b9a-4c3d-8e7f"), "6f1c2d4e-0b9a-4c3d-8e7f")
 })
 
-test("a slice's bounds run from its name down to its bottom-most card or rail note", () => {
+test("a slice's bounds include its cards, rail notes and outgoing turns", () => {
   const col = out.columns.find((c) => c.notes?.length)
   assert.ok(col, "a slice with a rail")
   const items = [...out.boxes.filter((b) => b.column === col.index), ...(col.notes ?? [])]
+  const turns = out.edges.filter(
+    (e) => byId.get(e.from)?.column === col.index && e.points.length > 2,
+  )
+  assert.ok(turns.length)
   const b = bounds(out, { column: col.index })
   assert.deepEqual(b, {
     x: col.x,
     y: out.nameY,
     w: col.w,
-    h: Math.max(...items.map((i) => i.y + i.h)) - out.nameY,
+    h:
+      Math.max(...items.map((i) => i.y + i.h), ...turns.map((e) => e.points[1]?.[1] ?? 0)) -
+      out.nameY,
   })
   const note = col.notes?.at(-1)
   assert.ok(note && b && note.y + note.h <= b.y + b.h, "the rail's last note is inside")
@@ -1179,6 +1404,34 @@ test("a chapter's bounds take in all its slices and the notes above its band", (
   }
 })
 
+test("model notes link to their chapter, slice or original card exactly once", () => {
+  const noted = layout({
+    ...model,
+    notes: {
+      ListManagement: [{ kind: "info", text: "Chapter context" }],
+      ItemAdded: [{ kind: "question", text: "How many items?" }],
+    },
+    chapters: model.chapters.map((chapter) => ({
+      ...chapter,
+      slices: chapter.slices.map((slice) =>
+        slice.name === "AddItem"
+          ? { ...slice, notes: [{ kind: "critical", text: "Limit required" }] }
+          : slice,
+      ),
+    })),
+  })
+  const additions = noted.columns.filter((c) => c.label === "AddItem")
+  assert.equal(additions.length, 2)
+  assert.deepEqual(
+    modelNotes(noted).map(({ text, to }) => [text, hashOf(to)]),
+    [
+      ...additions.map((col) => ["Limit required", `#c${col.index}`]),
+      ["How many items?", `#c${additions[0]?.index}/event/ItemAdded`],
+      ["Chapter context", "#ch0"],
+    ],
+  )
+})
+
 test("a slice's navigation row shows the kind of its most serious note", () => {
   const notes = [
     { text: "Why?", kind: "info" as const },
@@ -1193,25 +1446,138 @@ test("a slice's navigation row shows the kind of its most serious note", () => {
   assert.equal(out.columns.find((c) => c.label === "AddItem")?.note, undefined)
 })
 
+test("field rows have matching insets at the divider and card bottom", () => {
+  for (const box of out.boxes) {
+    const card = face(box)
+    const first = card.fields[0]
+    const last = card.fields.at(-1)
+    if (!first || !last) continue
+    assert.ok(card.divider !== undefined)
+    assert.equal(first.y - FIELD_BASELINE - card.divider, FIELD_INSET)
+    assert.equal(card.h - (last.y - FIELD_BASELINE + FIELD_H), FIELD_INSET)
+  }
+})
+
+test("chapter bands show the plain name or its number when space runs out", () => {
+  const band = (w: number) =>
+    chapterBand({ name: "Lists", title: "Lists", x: 0, w }, 1, measure, "12")
+  assert.equal(band(200).text, "Lists")
+  assert.equal(band(measure("Lists", "summary") + 2 * SUMMARY_PAD).text, "Lists")
+  assert.equal(band(24).text, "12")
+  assert.equal(band(5).font, null)
+})
+
+test("chapter headings stay on the visible part of their rule when panned", () => {
+  const chapter = { name: "Automations", title: "Automations", x: LABEL_W, w: COL_W }
+  const band = chapterBand(chapter, 1, measure, "3", 220, 350)
+  assert.equal(band.x, 220 + SUMMARY_PAD)
+  assert.equal(band.room, 130 - 2 * SUMMARY_PAD)
+  assert.equal(band.font, "chapter")
+  assert.equal(chapterBand(chapter, 1, measure, "3", 220, 237).text, "3")
+  assert.equal(chapterBand(chapter, 1, measure, "3", 500, 600).font, null)
+})
+
 test("a fitted slice fills the viewport top to bottom, centred, no closer than MAX_ZOOM", () => {
   const scope = { column: out.columns.findIndex((c) => c.label === "AddItem") }
   const b = bounds(out, scope)
-  const v = fitTo(out, scope, { w: 1200, h: 800 })
-  assert.ok(b && v)
-  assert.ok(Math.abs(v.y + v.k * b.y - 24) < 1e-9, "slice name at the margin")
-  assert.ok(Math.abs(v.y + v.k * (b.y + b.h) - 776) < 1e-9, "bottom card at the margin")
-  assert.ok(Math.abs(v.x + v.k * (b.x + b.w / 2) - 600) < 1e-9, "column centred")
-  assert.equal(fitTo(out, scope, { w: 1e5, h: 1e5 })?.k, MAX_ZOOM)
+  for (const h of [800, 1000]) {
+    const v = fitTo(out, scope, { w: 1200, h }, measure)
+    assert.ok(b && v)
+    const titleHeight = zoomLevel(v.k) === "detail" ? v.k * NAME_H : nameHeight(v.k)
+    const top = v.y + v.k * (b.y + NAME_H) - titleHeight
+    assert.ok(Math.abs(top - 24) < 1e-9, "slice name at the margin")
+    assert.ok(Math.abs(v.y + v.k * (b.y + b.h) - (h - 24)) < 1e-9, "bottom card at the margin")
+    assert.ok(
+      Math.abs(v.x + v.k * (b.x + b.w / 2) - (1200 + gutter(v.k)) / 2) < 1e-9,
+      "centred beside the lane labels",
+    )
+  }
+  assert.equal(fitTo(out, scope, { w: 1e5, h: 1e5 }, measure)?.k, MAX_ZOOM)
 })
 
-test("a slice or a chapter uses the lanes it has a card in", () => {
+test("focusing a slice keeps full cards even when its fitted zoom normally hides fields", () => {
+  for (const size of [
+    { w: 819, h: 843 },
+    { w: 390, h: 390 },
+  ]) {
+    const overview = fitTo(out, null, size, measure)
+    assert.ok(overview)
+    assert.equal(cardLevel(overview), zoomLevel(overview.k))
+    for (const { index } of out.columns) {
+      const view = fitTo(out, { column: index }, size, measure)
+      assert.ok(view)
+      assert.equal(cardLevel(view), "detail")
+      assert.equal(labelScales(view.k, cardLevel(view)).card, 1)
+      assert.equal(cardLevel({ ...view, k: view.k * 1.25 }), "detail")
+      assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), zoomLevel(view.k * 0.8))
+    }
+  }
+})
+
+test("overview, names and detail follow the space available for text", () => {
+  assert.deepEqual([0.18, 0.45, 1].map(zoomLevel), ["overview", "names", "detail"])
+})
+
+test("zooming into detail keeps headings legible without moving the slice outline", () => {
+  for (const k of [0.2, 0.8, 0.99, 1, 1.25]) {
+    const { label, card } = labelScales(k)
+    assert.equal(k / label, Math.max(1, k), "labels stop shrinking at their natural size")
+    const scale = zoomLevel(k) === "detail" ? k : 1
+    assert.equal(k / card, scale, "full cards scale with the model")
+  }
+})
+
+test("role icons precede fields and preserve room for names on narrow references", () => {
+  assert.equal(summaryHeader(CARD_W, 0.599).icon, 0)
+  for (const scale of [0.6, 0.8, 0.99]) {
+    assert.equal(zoomLevel(scale), "names")
+    const { icon, room, x } = summaryHeader(CARD_W, scale)
+    assert.ok(icon >= SUMMARY_LINE)
+    assert.ok(x > PAD * scale + icon)
+    assert.ok(x + room <= (CARD_W - PAD) * scale + 0.01)
+  }
+  assert.equal(zoomLevel(1), "detail")
+  assert.equal(summaryHeader(REF_W, 0.6).icon, 0)
+  assert.ok(summaryHeader(REF_W, 0.8).icon > 0)
+})
+
+test("the first slice starts beyond the lane label fade", () => {
+  assert.ok(out.columns[0] && out.columns[0].x >= LABEL_W + LANE_FADE)
+})
+
+test("fit keeps the first column clear of the readable lane names on a phone", () => {
+  const v = fitTo(out, null, { w: 390, h: 730 }, measure)
+  assert.ok(v)
+  assert.ok(v.x + v.k * LABEL_W >= gutter(v.k))
+  assert.ok(v.x + v.k * out.width <= 390)
+})
+
+test("fit model centres the whole board and caps zoom at actual size", () => {
+  const viewport = { w: out.width * 2, h: out.height * 2 }
+  assert.deepEqual(fitTo(out, null, viewport, measure), {
+    x: out.width / 2,
+    y: out.height / 2,
+    k: 1,
+  })
+})
+
+test("a narrow viewport fits the slice beside the pinned lane labels", () => {
+  const scope = { column: out.columns.findIndex((c) => c.label === "AddItem") }
+  const b = bounds(out, scope)
+  const v = fitTo(out, scope, { w: 390, h: 800 }, measure)
+  assert.ok(b && v)
+  assert.ok(v.x + v.k * b.x >= v.k * LABEL_W)
+  assert.ok(v.x + v.k * (b.x + b.w) <= 390)
+})
+
+test("a slice also uses the lane its trigger comes from", () => {
   const lanes = (scope: Parameters<typeof usedLanes>[1]) => {
     const used = usedLanes(out, scope)
     return out.rows.filter((r) => used.has(r.id)).map((r) => r.label)
   }
   const column = (label: string) => ({ column: out.columns.findIndex((c) => c.label === label) })
   assert.deepEqual(lanes(column("AddItem")), ["User", "Interaction", "Items"])
-  assert.deepEqual(lanes(column("ListCompleter")), ["Automations", "Interaction", "Lists"])
+  assert.deepEqual(lanes(column("ListCompleter")), ["Automations", "Interaction", "Lists", "Items"])
   const chapter = out.chapters.findIndex((c) => c.name === "ListManagement")
   assert.deepEqual(lanes({ chapter }), ["User", "Interaction", "Lists", "Items"])
 })
