@@ -14,8 +14,8 @@
 .canvas > svg { display: block; width: 100%; height: 100%; }
 .world { transform-origin: 0 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .world .edge { transition: color var(--fast), stroke-width var(--fast); }
-  .world .card :is(.shape, text) { transition: fill var(--fast), stroke var(--fast); }
+  .world:not(.travelling) .edge { transition: color var(--fast), stroke-width var(--fast); }
+  .world:not(.travelling) .card :is(.shape, text) { transition: fill var(--fast), stroke var(--fast); }
 }
 .page, .lane { fill: transparent; }
 .lane-backing { fill: var(--bg); }
@@ -64,7 +64,7 @@
 .slice-head.hover:not(.current) { --fill: var(--inset); --text: var(--ink); }
 
 /* Hover is the same layer of ink on each surface. */
-.app:not(.keyed) .world :is(.card, .sticky):hover > :is(.shape, .paper) {
+.app:not(.keyed) .world:not(.travelling) :is(.card, .sticky):hover > :is(.shape, .paper) {
   fill: color-mix(in srgb, currentColor 8%, var(--fill));
 }
 

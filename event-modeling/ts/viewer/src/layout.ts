@@ -2063,13 +2063,48 @@ export function cardLevel({ k, detailFrom }: View) {
 
 type Viewport = { w: number; h: number }
 
+/** Keep the same point under the reader's eye when both views share an anchor.
+ * A pan between slices never needs to zoom out and hide their fields. */
+export function cameraMove(from: View, to: View, progress: number): View {
+  if (progress <= 0) return from
+  if (progress >= 1) return to
+  const t = 1 - (1 - progress) ** 3
+  const k = from.k + (to.k - from.k) * t
+  return {
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    k,
+    ...(cardLevel(from) === "detail" && cardLevel(to) === "detail" && { detailFrom: k }),
+  }
+}
+
+/** All immediate neighbors and bends contribute to the frame. */
+function connectionFrame(layout: Layout, card: Box) {
+  const edges = layout.edges.filter((edge) => touches(edge, card.id))
+  if (!edges.length) return
+  const ids = new Set(edges.flatMap((e) => [e.from, e.to]))
+  const cards = layout.boxes.filter((b) => ids.has(b.id))
+  const points = edges.flatMap((e) => e.points)
+  const xs = [...cards.flatMap((b) => [b.x, b.x + b.w]), ...points.map((p) => p[0])]
+  const ys = [...cards.flatMap((b) => [b.y, b.y + b.h]), ...points.map((p) => p[1])]
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { cards, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+}
+
+function readable(box: Box, k: number, measure: Measure) {
+  if (k * box.w < MIN_NAME_WIDTH) return false
+  const title = zoomLevel(k) === "detail" ? box.title : summaryTitle(box, k, measure).title
+  return !title.at(-1)?.endsWith("…")
+}
+
 /** Centre the selection, leaving room on the left for pinned lane labels.
  * The whole board already includes them and starts at most at actual size. */
 export function fitTo(
   layout: Layout,
   scope: Scope | null,
   viewport: Viewport,
-  _measure: Measure,
+  measure: Measure,
 ): View | undefined {
   const b = scope ? bounds(layout, scope) : { x: 0, y: 0, w: layout.width, h: layout.height }
   if (!b) return undefined
@@ -2082,6 +2117,28 @@ export function fitTo(
     Math.min(width / (w + LABEL_W), Math.max(width / 2, width - gutter(0)) / Math.max(1, w))
   const content = scope ? b.w : b.w - LABEL_W
   const k = Math.min(scope ? MAX_ZOOM : 1, height / b.h, widthFit(content))
+
+  const card = boxOf(layout, scope)
+  const frame = card && connectionFrame(layout, card)
+  if (frame) {
+    const scale = Math.min(1, widthFit(frame.w), height / frame.h)
+    if (frame.cards.every((box) => readable(box, scale, measure))) {
+      return {
+        x: (viewport.w + gutter(scale)) / 2 - scale * (frame.x + frame.w / 2),
+        y: viewport.h / 2 - scale * (frame.y + frame.h / 2),
+        k: scale,
+      }
+    }
+  }
+  // A distant connection must never make the selected card unreadable.
+  if (card && zoomLevel(k) !== "detail") {
+    const scale = Math.min(1, widthFit(card.w), height / card.h)
+    return {
+      x: (viewport.w + gutter(scale)) / 2 - scale * (card.x + card.w / 2),
+      y: viewport.h / 2 - scale * (card.y + card.h / 2),
+      k: scale,
+    }
+  }
 
   // The heading is anchored to the first lane. Allow it to grow upwards.
   const band = scope && "column" in scope ? 0 : CHAPTER_H + BAND_GAP

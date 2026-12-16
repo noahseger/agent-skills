@@ -69,7 +69,8 @@
   --fast: 120ms ease;
   --selection-fill: color-mix(in srgb, var(--accent) 4%, transparent);
   --selection-stroke: color-mix(in srgb, var(--accent) 78%, var(--bg));
-  --inspector-enter: 250ms cubic-bezier(.2,.8,.2,1);
+  --navigation-ms: 250;
+  --inspector-enter: calc(var(--navigation-ms) * 1ms) cubic-bezier(.2,.8,.2,1);
 
   /* measure.ts uses the same fonts as the SVG to fit text to the layout. */
   --font-summary: var(--bold) var(--text-label) var(--sans);

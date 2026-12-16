@@ -109,7 +109,8 @@ see what it affects. Use Back to return to the previous selection and canvas pos
 Select the model name to return to the overview. The button beside the name opens
 the full description, checks and notes.
 
-Hover over a connection
+Select an element to see its direct connections when their names fit.
+If space is tight, the viewer keeps the selected card readable. Hover over a connection
 in the inspector or focus it with the keyboard to highlight that route. Hover over a
 card to see all its connections. Follow the arrowheads for direction. Dashed arrows indicate queries or polling. Open Legend to
 match the symbols to the elements in your model.

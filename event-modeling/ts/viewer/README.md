@@ -49,6 +49,13 @@ while stepping between slices, even when a tall slice needs a smaller scale.
 Only switch back to summaries when the reader zooms out past that framing or
 chooses an overview such as Fit. Keep header sizing independent of card detail.
 
+Frame an element with its immediate neighbors and the bends in their arrows.
+Show them together when their full names fit. Otherwise prioritize the selected
+card. The inspector keeps the field list available at its normal type size,
+including on narrow screens where the diagram can only show names. Interpolate
+the camera position and zoom together so the diagram measures labels at the scale
+being displayed. Skip the transition when the reader prefers reduced motion.
+
 ## Text size and zoom
 
 The viewer specifies type in CSS pixels. Canvas zoom changes the diagram. Browser
@@ -60,6 +67,9 @@ can follow the reader's preferences in the interface. In the diagram, check that
 measured widths, line heights and card bounds still agree with the rendered text.
 
 ## Visual checks
+
+Run `npm run test:viewer` from the [package directory](..) with Chrome installed
+to check the offline export, theme choices, keyboard navigation and phone layout.
 
 Check the original example and a second affected model in both themes. Start in Fit,
 zoom through names into detail and back, then follow a connection with the mouse

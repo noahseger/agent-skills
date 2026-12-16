@@ -8,6 +8,7 @@ import {
   BAND_GAP,
   type Box,
   CHAPTER_H,
+  cameraMove,
   cardLevel,
   chapterBand,
   fitLines,
@@ -65,7 +66,14 @@ const cards = computed(() => cardLevel(view.value))
 const scales = computed(() => labelScales(scaleFactor.value, cards.value))
 const nameHeight = computed(() => headingHeight(scaleFactor.value))
 const nameTop = computed(() => props.layout.nameY + NAME_H - nameHeight.value / scales.value.label)
+const duration = Number(token("--navigation-ms"))
+const travelling = ref(false)
 const viewport = ref({ w: 0, h: 0 })
+let frame = 0
+function stop() {
+  cancelAnimationFrame(frame)
+  travelling.value = false
+}
 
 const dragging = ref(false)
 const hoverColumn = defineModel<number | null>("preview", { required: true })
@@ -82,8 +90,27 @@ function refit(smooth = false) {
   const resized = size.w !== viewport.value.w || size.h !== viewport.value.h
   if (resized) viewport.value = size
   if (fitted === undefined || (!smooth && !resized)) return
+  stop()
   const next = fitTo(props.layout, fitted, size, measure)
-  if (next) view.value = next
+  if (!next) return
+  if (!smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    view.value = next
+    return
+  }
+  const current = view.value
+  if (next.x === current.x && next.y === current.y && next.k === current.k) {
+    view.value = next
+    return
+  }
+  const start = performance.now()
+  travelling.value = true
+  const tick = (now: number) => {
+    const t = (now - start) / duration
+    view.value = cameraMove(current, next, t)
+    if (t < 1) frame = requestAnimationFrame(tick)
+    else travelling.value = false
+  }
+  frame = requestAnimationFrame(tick)
 }
 const observer = new ResizeObserver(() => refit())
 onMounted(() => {
@@ -91,6 +118,7 @@ onMounted(() => {
   refit()
 })
 onUnmounted(() => {
+  stop()
   observer.disconnect()
 })
 
@@ -138,6 +166,7 @@ function restorePosition(saved: ReturnType<typeof position>) {
 }
 function moveTo(next: typeof view.value) {
   beforeFit = undefined
+  stop()
   fitted = undefined
   view.value = next
 }
@@ -167,6 +196,7 @@ let last: { x: number; y: number } | null = null
 let moved = false
 function down(e: PointerEvent) {
   if (e.button !== 0) return
+  if (travelling.value) moveTo(view.value)
   last = { x: e.clientX, y: e.clientY }
   moved = false
   dragging.value = true
@@ -186,7 +216,7 @@ function columnAt(e: MouseEvent): number | null {
 }
 function move(e: PointerEvent) {
   if (!last) {
-    if (e.movementX || e.movementY) hoverColumn.value = columnAt(e)
+    if (!travelling.value && (e.movementX || e.movementY)) hoverColumn.value = columnAt(e)
     return
   }
   const dx = e.clientX - last.x
@@ -433,7 +463,7 @@ defineExpose({
           <rect width="1" height="1" fill="url(#pin-fade)" />
         </mask>
       </defs>
-      <g class="world" :data-level="cards" :style="{ transform }">
+      <g class="world" :class="{ travelling }" :data-level="cards" :style="{ transform }">
         <rect class="page" :x="0" :y="0" :width="layout.width" :height="layout.height" />
         <g v-for="row in layout.rows" :key="row.id">
           <rect class="lane" :class="row.kind" :x="0" :y="row.y" :width="layout.width" :height="row.h" />
@@ -524,7 +554,7 @@ defineExpose({
           @click.stop="!moved && emit('selectCard', box)"
           @pick="emit('selectCard', box)"
           @link="emit('link', $event)"
-          @pointermove="!dragging && ($event.movementX || $event.movementY) && (hovered = box)"
+          @pointermove="!travelling && !dragging && ($event.movementX || $event.movementY) && (hovered = box)"
           @focusin="focused = box"
           @focusout="focused = null"
           @pointerleave="hovered = null"

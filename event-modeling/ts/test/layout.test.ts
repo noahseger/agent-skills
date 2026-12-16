@@ -19,6 +19,7 @@ import {
   COL_W,
   CORNER,
   type Column,
+  cameraMove,
   cardHeader,
   cardLevel,
   chapterBand,
@@ -27,6 +28,7 @@ import {
   FIELD_BASELINE,
   FIELD_H,
   FIELD_INSET,
+  FIT_MARGIN,
   face,
   firstCard,
   fitColumns,
@@ -81,6 +83,7 @@ import {
   TITLE_LINE,
   titled,
   usedLanes,
+  type View,
   valueLines,
   wording,
   wrap,
@@ -1814,6 +1817,20 @@ test("chapter headings stay on the visible part of their rule when panned", () =
   assert.equal(chapterBand(chapter, 1, measure, "3", 500, 600).font, null)
 })
 
+test("zoom holds a common anchor and a long pan preserves the scale", () => {
+  const from = { x: 0, y: 0, k: 1 }
+  const to = { x: 100, y: 50, k: 0.5 }
+  const zoom = (t: number) => cameraMove(from, to, t)
+  assert.deepEqual(zoom(0), from)
+  assert.deepEqual(zoom(1), to)
+  for (const t of [0.1, 0.5, 0.9]) {
+    const view = zoom(t)
+    assert.ok(Math.abs(view.x + 200 * view.k - 200) < 1e-8)
+    assert.ok(Math.abs(view.y + 100 * view.k - 100) < 1e-8)
+  }
+  assert.equal(cameraMove(from, { ...from, x: -2000 }, 0.5).k, 1)
+})
+
 test("a fitted slice fills the viewport top to bottom, centred, no closer than MAX_ZOOM", () => {
   const scope = { column: out.columns.findIndex((c) => c.label === "AddItem") }
   const b = bounds(out, scope)
@@ -1840,6 +1857,7 @@ test("focusing a slice keeps full cards even when its fitted zoom normally hides
     const overview = fitTo(out, null, size, measure)
     assert.ok(overview)
     assert.equal(cardLevel(overview), zoomLevel(overview.k))
+    let previous: View | undefined
     for (const { index } of out.columns) {
       const view = fitTo(out, { column: index }, size, measure)
       assert.ok(view)
@@ -1847,6 +1865,11 @@ test("focusing a slice keeps full cards even when its fitted zoom normally hides
       assert.equal(labelScales(view.k, cardLevel(view)).card, 1)
       assert.equal(cardLevel({ ...view, k: view.k * 1.25 }), "detail")
       assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), zoomLevel(view.k * 0.8))
+      if (previous) {
+        for (const t of [0.1, 0.5, 0.9])
+          assert.equal(cardLevel(cameraMove(previous, view, t)), "detail")
+      }
+      previous = view
     }
   }
 })
@@ -1887,6 +1910,57 @@ test("fit keeps the first column clear of the readable lane names on a phone", (
   assert.ok(v)
   assert.ok(v.x + v.k * LABEL_W >= gutter(v.k))
   assert.ok(v.x + v.k * out.width <= 390)
+})
+
+test("an event and its direct connections fit together when every name is readable", () => {
+  const card = out.boxes.find((b) => b.name === "ItemAdded" && !b.compact)
+  assert.ok(card)
+  const edges = out.edges.filter((e) => e.from === card.id || e.to === card.id)
+  assert.ok(edges.length >= 4)
+  const viewport = { w: 819, h: 843 }
+  const v = fitTo(out, card, viewport, measure)
+  assert.ok(v)
+  for (const edge of edges) {
+    for (const id of [edge.from, edge.to]) {
+      const box = byId.get(id)
+      assert.ok(box)
+      assert.ok(v.k * box.w >= MIN_NAME_WIDTH)
+      assert.ok(v.x + v.k * box.x >= gutter(v.k) + FIT_MARGIN - 1e-6)
+      assert.ok(v.x + v.k * (box.x + box.w) <= viewport.w - FIT_MARGIN + 1e-6)
+    }
+    for (const [x, y] of edge.points) {
+      assert.ok(v.y + v.k * y >= FIT_MARGIN && v.y + v.k * y <= viewport.h - FIT_MARGIN)
+      assert.ok(v.x + v.k * x >= gutter(v.k) && v.x + v.k * x <= viewport.w)
+    }
+  }
+  const wideText = (s: string) => measure(s, "summary") * 5
+  for (const [size, metrics] of [
+    [{ w: 390, h: 390 }, measure],
+    [viewport, wideText],
+  ] as const) {
+    const fallback = fitTo(out, card, size, metrics)
+    assert.ok(fallback)
+    assert.equal(zoomLevel(fallback.k), "detail")
+    assert.ok(fallback.x + card.x * fallback.k >= gutter(fallback.k))
+  }
+})
+
+test("a phone can show a command with its screen and outcome at reading size", () => {
+  const card = out.boxes.find((b) => b.kind === "command")
+  assert.ok(card)
+  const v = fitTo(out, card, { w: 390, h: 390 }, measure)
+  assert.ok(v)
+  const peers = out.edges.filter((e) => e.from === card.id || e.to === card.id)
+  assert.ok(peers.length >= 2)
+  const { boxes } = summaryDrawing(out, v.k, measure)
+  for (const b of boxes.filter((box) => peers.some((e) => e.from === box.id || e.to === box.id))) {
+    assert.ok(b.w * v.k >= MIN_NAME_WIDTH)
+    assert.equal(b.title.join("").replaceAll(" ", ""), b.name)
+    assert.ok(v.x + v.k * b.x >= gutter(v.k))
+    assert.ok(v.x + v.k * (b.x + b.w) <= 390)
+    assert.ok(v.y + v.k * b.y >= 0)
+    assert.ok(v.y + v.k * (b.y + b.h) <= 390)
+  }
 })
 
 test("fit model centres the whole board and caps zoom at actual size", () => {
