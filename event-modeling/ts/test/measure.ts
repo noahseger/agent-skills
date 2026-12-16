@@ -9,7 +9,6 @@ const CHAR: Record<Font, number> = {
   note: 5.2,
   lane: 7,
   tag: 7,
-  laneTag: 5,
   chapter: 7,
   slice: 6.5,
   detail: 5.5,

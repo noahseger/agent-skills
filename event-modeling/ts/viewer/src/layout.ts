@@ -33,7 +33,6 @@ export type Font =
   | "note"
   | "lane"
   | "tag"
-  | "laneTag"
   | "chapter"
   | "slice"
   | "detail"

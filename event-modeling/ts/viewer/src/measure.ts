@@ -3,8 +3,8 @@ import type { Font, Measure } from "./layout.ts"
 
 const context = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D
 const fonts = new Map<Font, string>()
-const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name)
-const TAGS: readonly Font[] = ["tag", "laneTag"]
+export const token = (name: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name)
 // A font drawn with letter spacing, and how much.
 const SPACED: Partial<Record<Font, string>> = { note: "--note-tracking" }
 
@@ -14,7 +14,7 @@ export const measure: Measure = (text, font) => {
     set = token(`--font-${font}`)
     fonts.set(font, set)
   }
-  const tag = TAGS.includes(font)
+  const tag = font === "tag"
   context.font = set
   const spaced = SPACED[font]
   context.letterSpacing = tag ? token("--tracking") : spaced ? token(spaced) : "0px"

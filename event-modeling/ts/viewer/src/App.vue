@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import monoLicense from "@fontsource/space-mono/LICENSE?raw"
+import sansLicense from "@fontsource-variable/cabin/LICENSE?raw"
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import type { Feed } from "../../src/spec.ts"
 import type { Board } from "./board.ts"
@@ -182,14 +184,15 @@ onUnmounted(() => {
 
 <template>
   <div class="app" :class="{ keyed }">
+    <pre hidden>{{ sansLicense }}{{ monoLicense }}</pre>
     <!-- Arrowheads, once for every drawing: the canvas and the opened slice. -->
     <svg class="markers" aria-hidden="true">
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--wire)" />
         </marker>
         <marker id="arrow-lit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb" />
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
         </marker>
       </defs>
     </svg>

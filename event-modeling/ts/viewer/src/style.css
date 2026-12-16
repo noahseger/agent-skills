@@ -1,94 +1,4 @@
-/*
- * Design system, kept to what the viewer needs.
- *
- * Colour. Each kind of element has three tokens: a fill, a stroke and an ink
- * for text on the fill. Everything else is ink, muted or faint. Ink and muted
- * pass 4.5:1 on the panel and the page; faint is for lines and marks only,
- * never for text a reader needs.
- *
- * Type. Four sizes: lg for the one title on a page, md for body and card
- * names, sm for labels and fields, xs for tags. Tags are uppercase, tracked,
- * semibold. Field names and values are mono.
- *
- * Space. Multiples of 4px. Corners are 8px on cards and 6px on controls.
- *
- * Interaction. Everything a pointer can use, a keyboard can reach: a visible
- * focus ring, and no motion when the reader asked for none.
- */
-:root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --line: #e4e7eb;
-  --ink: #0f172a;
-  --muted: #526071;
-  --faint: #94a3b8;
-  --accent: #2563eb;
-  --accent-ink: #1e3a8a;
-  --accent-fill: #dbeafe;
-  --danger: #b91c1c;
-  --danger-fill: #fee2e2;
-  --danger-stroke: #ef4444;
-  --danger-ink: #7f1d1d;
-  --warning: #eab308;
-  --question-fill: #fef3c7;
-  --question-stroke: #d97706;
-  --question-ink: #78350f;
-
-  --ui-fill: #ffffff;
-  --ui-stroke: #94a3b8;
-  --ui-ink: #0f172a;
-  --command-fill: #dbeafe;
-  --command-stroke: #3b82f6;
-  --command-ink: #1e3a8a;
-  --event-fill: #ffedd5;
-  --event-stroke: #f97316;
-  --event-ink: #7c2d12;
-  --view-fill: #dcfce7;
-  --view-stroke: #22c55e;
-  --view-ink: #14532d;
-  --automation-fill: #f3e8ff;
-  --automation-stroke: #a855f7;
-  --automation-ink: #581c87;
-  --external-fill: #f1f5f9;
-  --external-stroke: #64748b;
-  --external-ink: #334155;
-
-  --text-lg: 18px;
-  --text-md: 14px;
-  --text-sm: 12px;
-  --text-xs: 10px;
-  --tracking: 0.08em;
-
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --radius: 8px;
-  --radius-sm: 6px;
-
-  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-
-  /* the fonts text is fitted in: layout.ts wraps and cuts by measuring them */
-  --font-title: 600 12.5px var(--sans);
-  --font-table: 600 8.5px var(--sans);
-  --font-note: 9px var(--sans);
-  --note-tracking: 0.02em;
-  /* The status dot's size; a badge's is MARK_R in layout.ts. */
-  --mark-size: 10px;
-  --font-lane: 700 13px var(--sans);
-  --font-chapter: 600 13px var(--sans);
-  --font-slice: 700 12px var(--sans);
-  --font-detail: 10.5px var(--sans);
-  --font-field: 10.5px var(--mono);
-  --font-key: 700 10.5px var(--mono);
-  --font-input: 9.5px var(--sans);
-  --font-button: 600 10px var(--sans);
-  /* tags are also set in capitals and tracked by --tracking */
-  --font-tag: 600 var(--text-xs) var(--sans);
-  --font-laneTag: 600 7px var(--sans);
-}
+@import "./tokens.css";
 
 /* keyboard focus is always visible; motion only for those who want it */
 :focus-visible {
@@ -142,7 +52,7 @@ body,
   font-family: var(--sans);
   color: var(--ink);
   background: var(--bg);
-  font-size: 14px;
+  font-size: var(--text-md);
   -webkit-font-smoothing: antialiased;
   /* text never overflows: a word wider than its box breaks, and only then */
   overflow-wrap: break-word;
@@ -166,7 +76,7 @@ body,
 
 .top h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -212,7 +122,7 @@ body,
 }
 
 .top .crumbs .sep {
-  color: var(--faint);
+  color: var(--wire);
 }
 
 /* One line in the room the path leaves; what doesn't fit ends in "…", whole on hover. */
@@ -278,16 +188,12 @@ body,
   content: "";
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   border: 1px solid;
 }
 
-.top .swatch.ui::before { background: var(--ui-fill); border-color: var(--ui-stroke); }
-.top .swatch.command::before { background: var(--command-fill); border-color: var(--command-stroke); }
-.top .swatch.event::before { background: var(--event-fill); border-color: var(--event-stroke); }
-.top .swatch.readModel::before { background: var(--view-fill); border-color: var(--view-stroke); }
-.top .swatch.automation::before { background: var(--automation-fill); border-color: var(--automation-stroke); }
-.top .swatch.external::before { background: var(--external-fill); border-color: var(--external-stroke); border-style: dashed; }
+.top .swatch::before { background: var(--fill); border-color: var(--stroke); }
+.top .swatch.external::before { border-style: dashed; }
 
 /* A navigation row's badges stand in two fixed slots at its right, note then issue, so every row's line up. */
 .nav .said-slot { grid-column: 2; }
@@ -301,18 +207,18 @@ body,
 }
 
 .top .dot {
-  width: var(--mark-size);
-  height: var(--mark-size);
+  width: var(--text-micro);
+  height: var(--text-micro);
   border-radius: 50%;
-  background: #22c55e;
+  background: var(--live);
 }
 
 .top .dot.off {
-  background: var(--faint);
+  background: var(--wire);
 }
 
 .top .dot.error {
-  background: var(--danger);
+  background: var(--text);
 }
 
 .body {
@@ -329,7 +235,7 @@ body,
   background: var(--panel);
   border-right: 1px solid var(--line);
   padding: 14px 10px 24px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .nav .chapter {
@@ -363,7 +269,7 @@ body,
   background: transparent;
   text-align: left;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--ink);
   font: inherit;
   cursor: pointer;
@@ -380,8 +286,8 @@ body,
 
 .nav .slice.selected,
 .nav .chapter.selected {
-  background: #dbeafe;
-  color: var(--command-ink);
+  background: var(--accent-fill);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -402,7 +308,7 @@ body,
   white-space: nowrap;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .top .keys dd {
@@ -414,14 +320,9 @@ body,
    letter in white, bold, on a solid circle; an issue's is a ring. It follows what it marks, 6px after (MARK_GAP); in a page it
    stands in a box one line tall (`.badge-line`), so it centres on the first line of what it starts. */
 .badge { flex: none; overflow: visible; }
-.badge circle { fill: var(--external-stroke); }
-.badge text { font: 800 8px var(--sans); fill: #ffffff; }
-.badge:is(.error, .critical) circle { fill: var(--danger-stroke); }
-.badge:is(.warning, .question) circle { fill: var(--question-stroke); }
-/* A model issue is a ring, white inside, so it never reads as a note. */
-.badge:is(.error, .warning) circle { fill: #ffffff; stroke-width: 2.5; }
-.badge.error circle { stroke: var(--danger-stroke); }
-.badge.warning circle { stroke: var(--question-stroke); }
+.badge circle { fill: var(--stroke); }
+.badge text { font: var(--font-badge); fill: var(--panel); }
+.badge:is(.error, .warning) circle { fill: var(--panel); stroke: var(--stroke); stroke-width: 2.5; }
 .badge-line { display: inline-flex; align-items: center; flex: none; height: 1lh; }
 /* Centred on the line a badge meets the capitals' middle; text reads on its x-height's, 0.09em lower. */
 .badge-line > .badge { transform: translateY(0.09em); }
@@ -460,11 +361,11 @@ body,
 pre.error {
   margin: 0;
   padding: 12px 20px;
-  border-bottom: 1px solid #fecaca;
-  background: #fef2f2;
-  color: var(--danger);
+  border-bottom: 1px solid var(--stroke);
+  background: var(--fill);
+  color: var(--text);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
   white-space: pre-wrap;
 }
 
@@ -480,7 +381,7 @@ pre.error {
 }
 
 .lane.stream {
-  fill: #fbfbfc;
+  fill: var(--panel);
 }
 
 .lane-line {
@@ -504,7 +405,7 @@ pre.error {
 }
 
 .lane-name.stream {
-  --fill: #fbfbfc;
+  --fill: var(--panel);
 }
 
 .lane-name rect {
@@ -528,7 +429,7 @@ pre.error {
 /* chapters are arrows along the time line */
 svg .chapter {
   --fill: var(--accent);
-  color: #ffffff;
+  color: var(--panel);
 }
 
 .chapter path {
@@ -555,11 +456,11 @@ svg .chapter {
 /* Hover shows on the canvas only while the mouse leads: a key press hands the lead to the keyboard
    (`.keyed`) until the mouse next moves. */
 .app:not(.keyed) .slice-outline.hover:not(.selected) {
-  stroke: #cbd5e1;
+  stroke: var(--border);
 }
 
 .slice-outline.selected {
-  fill: rgb(37 99 235 / 0.04);
+  fill: var(--selection-fill);
   stroke: var(--accent);
 }
 
@@ -586,8 +487,8 @@ svg .chapter {
 }
 
 .slice-head.selected {
-  --fill: #dbeafe;
-  color: var(--command-ink);
+  --fill: var(--accent-fill);
+  color: var(--accent-ink);
 }
 
 .slice-head path {
@@ -608,7 +509,7 @@ svg .chapter {
 
 .edge {
   fill: none;
-  stroke: #94a3b8;
+  stroke: var(--wire);
   stroke-width: 1.5;
   transition: opacity 120ms ease;
 }
@@ -670,8 +571,8 @@ svg .chapter {
 
 /* a screen's wireframe */
 .card .input rect {
-  fill: #f8fafc;
-  stroke: #cbd5e1;
+  fill: var(--inset);
+  stroke: var(--border);
 }
 
 .card .input text {
@@ -685,11 +586,11 @@ svg .chapter {
 
 .card .button text {
   font: var(--font-button);
-  fill: #ffffff;
+  fill: var(--panel);
 }
 
 .card .table .head {
-  fill: #f1f5f9;
+  fill: var(--inset);
 }
 
 .card .table .col,
@@ -703,16 +604,16 @@ svg .chapter {
 }
 
 .card .table .cell {
-  fill: #e2e8f0;
+  fill: var(--line);
 }
 
 .card .link rect {
-  fill: #ffffff;
+  fill: var(--panel);
   stroke: var(--line);
 }
 
 .card .link text {
-  font-size: 11px;
+  font-size: var(--text-label);
   fill: var(--accent);
 }
 
@@ -722,10 +623,7 @@ svg .chapter {
 
 /* A note is square paper in its kind's colour, lighter than the card it is about: smaller type.
    Critical red, a question amber, info neutral. Its line is its kind's stroke token, as a card's is. */
-.sticky { --fill: var(--panel); --stroke: var(--ui-stroke); color: var(--muted); }
-.sticky.critical { --fill: var(--danger-fill); --stroke: var(--danger-stroke); color: var(--danger-ink); }
-.sticky.question { --fill: var(--question-fill); --stroke: var(--question-stroke); color: var(--question-ink); }
-.sticky .paper { fill: var(--fill); stroke: var(--stroke); stroke-width: 1; }
+.sticky { color: var(--text); }
 .sticky > text { font: var(--font-note); letter-spacing: var(--note-tracking); fill: currentColor; }
 
 
@@ -744,30 +642,25 @@ svg .chapter {
   gap: 6px;
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid var(--ui-stroke);
-  border-radius: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--panel);
   line-height: 1.45;
 }
-.said.critical { background: var(--danger-fill); border-color: var(--danger-stroke); color: var(--danger-ink); }
-.said.question { background: var(--question-fill); border-color: var(--question-stroke); color: var(--question-ink); }
+.said:is(.critical, .question) { background: var(--fill); border-color: var(--stroke); color: var(--text); }
 .said b { font-weight: 600; }
 
 .card.compact .title {
   font-weight: 500;
 }
 
-.card.ui { --fill: var(--ui-fill); --stroke: var(--ui-stroke); color: var(--ui-ink); }
-.card.command { --fill: var(--command-fill); --stroke: var(--command-stroke); color: var(--command-ink); }
-.card.event { --fill: var(--event-fill); --stroke: var(--event-stroke); color: var(--event-ink); }
-.card.external { --fill: var(--external-fill); --stroke: var(--external-stroke); color: var(--external-ink); }
-.card.readModel { --fill: var(--view-fill); --stroke: var(--view-stroke); color: var(--view-ink); }
-.card.automation { --fill: var(--automation-fill); --stroke: var(--automation-stroke); color: var(--automation-ink); }
+.card { color: var(--text); }
+.card > .shape { rx: var(--radius); }
 .card.external .shape { stroke-dasharray: 5 3; }
 
 /* A key column is tagged KEY, as a kind is: small caps in the kind's ink. Only a view has keys. */
 .card .key-mark {
-  fill: var(--view-ink);
+  fill: var(--text);
 }
 
 /* detail panel */
@@ -794,23 +687,17 @@ svg .chapter {
 
 .kind {
   padding: 3px 7px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
 }
 
-.kind.ui,
-.kind.slice { background: #f1f5f9; color: var(--ui-ink); }
-.kind.command { background: var(--command-fill); color: var(--command-ink); }
-.kind.event { background: var(--event-fill); color: var(--event-ink); }
-.kind.external { background: var(--external-fill); color: var(--external-ink); }
-.kind.readModel { background: var(--view-fill); color: var(--view-ink); }
-.kind.automation { background: var(--automation-fill); color: var(--automation-ink); }
+.kind { background: var(--fill); color: var(--text); }
 
 /* The kind tag, the name (a link that opens the slice) and close, on one row; a long name wraps. */
 .detail h2 {
   margin: 0;
   flex: 1 1 0;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
@@ -822,10 +709,10 @@ svg .chapter {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 18px;
+  font-size: var(--text-lg);
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 
 .detail .close:hover {
@@ -875,7 +762,7 @@ svg .chapter {
 .detail table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .detail td {
@@ -886,21 +773,21 @@ svg .chapter {
 
 .detail td.name {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .detail td.type {
   padding-left: 12px;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .detail td.hint {
   padding-left: 12px;
   color: var(--muted);
   text-align: right;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .detail td.hint .said {
@@ -915,7 +802,7 @@ svg .chapter {
   grid-template-columns: max-content 1fr;
   align-items: baseline;
   gap: 6px 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 :is(.detail, .facts) dt {
@@ -925,7 +812,7 @@ svg .chapter {
 :is(.detail, .facts) dd {
   margin: 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .facts .messages {
@@ -946,13 +833,13 @@ svg .chapter {
 .hspec {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: var(--s4) 20px 20px;
 }
 
 .hspec h4 {
   margin: 0 0 10px;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -987,13 +874,7 @@ svg .chapter {
 .named.link:hover { text-decoration: underline; }
 .named.link + .named.link { margin-left: 10px; }
 .detail .named.group { display: block; margin: 12px 0 6px; }
-.named.ui { color: var(--ui-ink); }
-.named.command { color: var(--command-ink); }
-.named.event { color: var(--event-ink); }
-.named.external { color: var(--external-ink); }
-.named.readModel { color: var(--view-ink); }
-.named.automation { color: var(--automation-ink); }
-.named.error { color: var(--danger-ink); }
+.named:not(.link) { color: var(--text, inherit); }
 
 .hcard .hname {
   font-weight: 600;
@@ -1005,7 +886,7 @@ svg .chapter {
   grid-template-columns: max-content 1fr;
   gap: 0 6px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--text-label);
 }
 
 .hcard .hline .k::after {
@@ -1022,13 +903,7 @@ svg .chapter {
   white-space: pre-wrap;
 }
 
-.hcard.command { background: var(--command-fill); border-color: var(--command-stroke); color: var(--command-ink); }
-.hcard.event { background: var(--event-fill); border-color: var(--event-stroke); color: var(--event-ink); }
-.hcard.external { background: var(--external-fill); border-color: var(--external-stroke); color: var(--external-ink); }
-.hcard.readModel { background: var(--view-fill); border-color: var(--view-stroke); color: var(--view-ink); }
-.hcard.automation { background: var(--automation-fill); border-color: var(--automation-stroke); color: var(--automation-ink); }
-.hcard.ui { background: var(--ui-fill); border-color: var(--ui-stroke); color: var(--ui-ink); }
-.hcard.error { background: var(--danger-fill); border-color: var(--danger-stroke); color: var(--danger-ink); }
+.hcard { background: var(--fill); border-color: var(--stroke); color: var(--text); }
 
 /* The selected element's cards in the detail's specifications. */
 .hcard.mark { box-shadow: 0 0 0 2px var(--accent); }
@@ -1037,7 +912,7 @@ svg .chapter {
 .hcard.outcome { background: var(--bg); border-color: var(--line); color: var(--ink); }
 
 .hcard .hsaid {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 /* The model's to-do list: each slice with something left, by name, a link to it, then its messages. */
