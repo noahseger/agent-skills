@@ -25,6 +25,7 @@ import {
   noteBadges,
   outside,
   polyline,
+  RELATION,
   type Row,
   type Scope,
   SLICE_INSET,
@@ -119,6 +120,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   stop()
+  clearTrace()
   observer.disconnect()
 })
 
@@ -216,7 +218,10 @@ function columnAt(e: MouseEvent): number | null {
 }
 function move(e: PointerEvent) {
   if (!last) {
-    if (!travelling.value && (e.movementX || e.movementY)) hoverColumn.value = columnAt(e)
+    if (travelling.value || !(e.movementX || e.movementY)) return
+    const edge = e.target instanceof SVGPathElement ? e.target.dataset.edge : undefined
+    pointAt(edge === undefined ? null : Number(edge))
+    hoverColumn.value = trace.value === null ? columnAt(e) : null
     return
   }
   const dx = e.clientX - last.x
@@ -230,6 +235,7 @@ function up() {
   dragging.value = false
 }
 function leave() {
+  clearTrace()
   up()
   hoverColumn.value = null
 }
@@ -270,7 +276,55 @@ const activeChapter = computed(() => {
   return "chapter" in target ? target.chapter : props.layout.columns[target.column]?.chapter
 })
 const preview = computed(() => (props.keyed ? focused.value : hovered.value))
+// Let the pointer cross neighboring routes without flashing each of them.
+const hoverDelay = Number(token("--fast-ms"))
+const trace = ref<number | null>(null)
+let pointed: number | null = null
+let timer: number | undefined
+function clearTrace() {
+  window.clearTimeout(timer)
+  pointed = null
+  trace.value = null
+}
+function pointAt(index: number | null) {
+  if (pointed === index && (index !== null || trace.value === null)) return
+  clearTrace()
+  if (index === null) return
+  pointed = index
+  timer = window.setTimeout(() => {
+    trace.value = index
+    hoverColumn.value = null
+  }, hoverDelay)
+}
+
+watch([view, dragging, focused, () => props.layout], clearTrace)
+watch(
+  () => props.keyed,
+  (keyed) => {
+    if (keyed) clearTrace()
+  },
+)
+
+function traceNext(box: Box, direction: number) {
+  const indices = props.layout.edges.flatMap((e, i) => (touches(e, box.id) ? [i] : []))
+  if (!indices.length) return
+  const current = trace.value === null ? -1 : indices.indexOf(trace.value)
+  const start = current < 0 ? (direction > 0 ? -1 : 0) : current
+  trace.value = indices[(start + direction + indices.length) % indices.length] ?? null
+}
+
+const traced = computed(() => (trace.value === null ? undefined : props.layout.edges[trace.value]))
+const traceLabel = computed(() => {
+  const edge = traced.value
+  if (!edge) return ""
+  const name = (id: string) => words(props.layout.boxes.find((b) => b.id === id)?.name ?? "")
+  return `${name(edge.from)} ${RELATION[edge.relation][0].toLowerCase()} ${name(edge.to)}`
+})
 const lit = computed(() => {
+  if (traced.value && trace.value !== null) {
+    const ends = new Set([traced.value.from, traced.value.to])
+    return { named: ends, cards: ends, edges: new Set([trace.value]) }
+  }
   const target =
     preview.value ??
     props.layout.boxes.find((b) => b.id === (props.selectedBox ?? props.connection))
@@ -544,6 +598,8 @@ defineExpose({
           :class="{ dashed: edge.dashed, ...edgeClass(i) }"
           :d="polyline(edge.points)"
         />
+        <path v-for="(edge, i) in drawing.edges" :key="'hit' + i" class="edge-target"
+          :data-edge="i" :d="polyline(edge.points)" aria-hidden="true" />
         <Card
           v-for="box in drawing.boxes"
           :key="box.id"
@@ -555,6 +611,8 @@ defineExpose({
           @pick="emit('selectCard', box)"
           @link="emit('link', $event)"
           @pointermove="!travelling && !dragging && ($event.movementX || $event.movementY) && (hovered = box)"
+          @keydown.up.exact.prevent="traceNext(box, -1)"
+          @keydown.down.exact.prevent="traceNext(box, 1)"
           @focusin="focused = box"
           @focusout="focused = null"
           @pointerleave="hovered = null"
@@ -586,7 +644,8 @@ defineExpose({
         </g>
       </g>
     </svg>
-    <div v-if="preview && level !== 'detail' && preview.id !== selectedBox" class="preview">
+    <div role="status" :class="{ preview: traceLabel }">{{ traceLabel }}</div>
+    <div v-if="!traceLabel && preview && level !== 'detail' && preview.id !== selectedBox" class="preview">
       <span class="kind" :class="preview.kind">{{ KIND[preview.kind] }}</span>
       <strong>{{ words(preview.name) }}</strong>
     </div>

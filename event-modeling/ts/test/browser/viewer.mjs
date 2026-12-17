@@ -20,14 +20,14 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function open(t, width, height) {
+async function open(t, width, height, hash = "#c1") {
   const page = await browser.newPage({
     viewport: { width, height },
     offline: true,
     colorScheme: "dark",
   })
   t.after(() => page.close())
-  await page.goto(pathToFileURL(file).href + "#c1")
+  await page.goto(pathToFileURL(file).href + hash)
   await page.waitForSelector(".world .card")
   return page
 }
@@ -86,4 +86,54 @@ test("on a phone the selected command has a full title and readable fields in th
   assert.ok(rect.y >= canvas.y && rect.y + rect.height <= canvas.y + canvas.height)
   const fields = await page.locator(".detail td.name").allTextContents()
   assert.ok(fields.includes("listId") && fields.includes("userId"))
+})
+
+test("trace one arrow with a pointer or keyboard without opening the inspector", async (t) => {
+  const page = await open(t, 1600, 1000, "")
+  const card = page.locator('.card.event[aria-label*="Item Completed"]').first()
+  await card.waitFor()
+  const bounds = await card.boundingBox()
+  await page.mouse.move(bounds.x - 5, bounds.y)
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 4 })
+  const lit = page.locator(".edge.lit")
+  assert.equal(await lit.count(), 4)
+  const tracks = await lit.evaluateAll((paths) =>
+    paths
+      .map((p) => p.getBoundingClientRect())
+      .sort((a, b) => b.bottom - a.bottom)
+      .map((r) => ({ x: r.left + r.width / 2, y: r.bottom })),
+  )
+  const [trigger, update] = tracks
+  const status = page
+    .getByRole("status")
+    .filter({ hasText: "Item Completed triggers List Completer" })
+  // Crossing a line in passing should not briefly isolate it.
+  await page.mouse.move(trigger.x, trigger.y)
+  await page.mouse.move(trigger.x, trigger.y + 60)
+  await page.waitForTimeout(200)
+  assert.equal(await lit.count(), 0)
+  await page.mouse.move(trigger.x, trigger.y)
+  await status.waitFor({ timeout: 2000 })
+  assert.equal(await lit.count(), 1)
+  assert.equal(await page.locator(".card.lit").count(), 2)
+  await page.mouse.move(trigger.x + 10, trigger.y)
+  assert.equal(await page.locator(".slice-outline.hover").count(), 0)
+  await page.mouse.move(update.x, update.y)
+  await page
+    .getByText("Item Completed updates Item Search", { exact: true })
+    .waitFor({ timeout: 2000 })
+  await page.mouse.move(1, 1)
+  assert.equal(await lit.count(), 0)
+  await page.keyboard.press("Tab")
+  await card.focus()
+  assert.equal(await lit.count(), 4)
+  await page.keyboard.press("ArrowUp")
+  await status.waitFor({ timeout: 2000 })
+  assert.equal(await lit.count(), 1)
+  await page.keyboard.press("ArrowDown")
+  assert.equal(await lit.count(), 1)
+  assert.equal(await status.count(), 0)
+  await page.keyboard.press("Tab")
+  assert.equal(await page.locator(".detail").count(), 0)
+  assert.equal(new URL(page.url()).hash, "")
 })

@@ -74,6 +74,8 @@
 .edge.lit, .arrow.lit { color: var(--accent); }
 .arrow { fill: currentColor; }
 .edge { fill: none; stroke: currentColor; stroke-width: 1.5; marker-end: url(#arrow); }
+/* The whole route, including the spaces between dashes, is a pointer target. */
+.edge-target { fill: none; stroke: transparent; stroke-width: var(--s2); vector-effect: non-scaling-stroke; }
 .edge.dashed { stroke-dasharray: 4 4; }
 .edge.dim { stroke-width: 1; marker-end: url(#arrow-dim); }
 .edge.lit { stroke-width: 2; marker-end: url(#arrow-lit); }

@@ -112,7 +112,9 @@ the full description, checks and notes.
 Select an element to see its direct connections when their names fit.
 If space is tight, the viewer keeps the selected card readable. Hover over a connection
 in the inspector or focus it with the keyboard to highlight that route. Hover over a
-card to see all its connections. Follow the arrowheads for direction. Dashed arrows indicate queries or polling. Open Legend to
+card to see all its connections. Pause over an arrow to isolate it, or focus a
+card with Tab and use the up and down arrows to trace one connection at a time.
+Follow the arrowheads for direction. Dashed arrows indicate queries or polling. Open Legend to
 match the symbols to the elements in your model.
 
 Use the left and right arrows to move between slices. Press `F` to fit the whole model.

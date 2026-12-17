@@ -223,7 +223,7 @@ function onKey(e: KeyboardEvent) {
   const action = controls.find(
     (control) => control.key === key || ("alternate" in control && control.alternate === key),
   )
-  // Left and right move between slices; up and down are left to the page.
+  // Left and right move between slices; up and down trace connections on a focused card.
   if (action) {
     if (!e.repeat || action.key !== "F") action.run()
   } else if (e.key === "ArrowRight") step(1)
@@ -329,6 +329,7 @@ onUnmounted(() => {
             <section v-if="guides.shortcuts" id="shortcuts" class="keys panel" aria-label="Shortcuts">
               <dl aria-label="Navigation">
                 <dt><kbd aria-label="Left arrow"><Icon name="left" /></kbd><kbd aria-label="Right arrow"><Icon name="right" /></kbd></dt><dd>Move between slices</dd>
+                <dt><kbd aria-label="Up arrow"><Icon name="up" /></kbd><kbd aria-label="Down arrow"><Icon name="down" /></kbd></dt><dd>Trace from focused card</dd>
                 <dt><kbd>Esc</kbd></dt><dd>Deselect</dd>
               </dl>
               <dl aria-label="Checks">

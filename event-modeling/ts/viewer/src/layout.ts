@@ -118,7 +118,7 @@ export interface Link {
 }
 
 /** The same connection, read from either end. */
-const RELATION = {
+export const RELATION = {
   trigger: ["Triggers", "Triggered by"],
   poll: ["Polled by", "Polls"],
   issue: ["Issues", "Issued by"],
