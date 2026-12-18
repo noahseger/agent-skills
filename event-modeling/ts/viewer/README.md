@@ -68,11 +68,22 @@ At actual size the diagram shows field rows at the size specified in the type sc
 When zooming out, keep names at reading size while they fit, then use slice
 identifiers for orientation. Selecting a slice explicitly asks for all its content.
 
+When an event has a clear path, leave from the side facing its destination.
+Turn the nearest route upward first. Keep the same exits through zoom changes.
+Drop below other events, notes or competing paths when a side exit would
+obscure them. When fields disappear, shorten the drop to clear the visible cards.
+
+Size each edge for its connections. Leave clearance at both corners and one
+line spacing between neighboring connections. Count the two sides separately.
+Use the taller requirement or the content height, whichever is greater.
+In Fit, include the focus outline in the clearance and grow around the card's
+center so tracing one connection never moves another.
+
 Fit keeps the whole model visible. When width limits the zoom, spend spare
 height on lane names and separating horizontal return paths. Aim for one
 pointer target (`--route-target`) between route centers. Reduce the extra
-spacing proportionally when height is tight. Preserve card sizes, columns and
-track order. Vertical runs still share the available width at each card.
+spacing proportionally when height is tight. Preserve card centers, columns and
+track order within each lane. Vertical runs still share the available width at each card.
 Stepping between slices in Fit keeps that overview until the reader presses
 F again. Zooming in removes the extra space around the pointer's anchor.
 

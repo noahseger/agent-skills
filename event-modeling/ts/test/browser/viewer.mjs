@@ -467,6 +467,33 @@ test("trace one arrow with a pointer or keyboard without opening the inspector",
   assert.equal(new URL(page.url()).hash, "")
 })
 
+test("Fit grows the event only enough to trace both side exits clear of its corners", async (t) => {
+  const page = await open(t, 390, 844, "")
+  const card = page.locator('.card.event[aria-label="event Item Deleted"]')
+  await page.keyboard.press("Tab")
+  await card.focus()
+  await page.mouse.move(1, 1)
+  const { gap, inset, height, exits } = await card.evaluate((card) => {
+    const shape = card.querySelector(".shape")
+    const box = shape.getBoundingClientRect()
+    const style = getComputedStyle(shape)
+    const gap = parseFloat(style.getPropertyValue("--route-target"))
+    const inset = parseFloat(style.rx) * shape.getScreenCTM().a + parseFloat(style.strokeWidth) / 2
+    const exits = Array.from(document.querySelectorAll(".edge-target"), (path) =>
+      path.getPointAtLength(0).matrixTransform(path.getScreenCTM()),
+    ).filter(p => Math.abs(p.x - box.right) < 0.01 && p.y > box.top && p.y < box.bottom)
+      .map(p => ({x: p.x, y: p.y})).sort((a,b) => a.y-b.y)
+    return { gap, inset, height: box.height, exits }
+  })
+  assert.equal(exits.length, 2)
+  assert.ok(Math.abs(exits[1].y - exits[0].y - gap) < 0.01)
+  assert.ok(Math.abs(height - (gap + 2 * inset)) < 0.01)
+  for (const [i, target] of ["List Items", "Item Search"].entries()) {
+    await page.mouse.move(exits[i].x + gap, exits[i].y + gap / 4)
+    await page.getByText("Item Deleted updates " + target, { exact: true }).waitFor({ timeout: 2000 })
+  }
+})
+
 test("parallel arrows in Fit respond to the line under the pointer", async (t) => {
   const page = await open(t, 600, 840, "")
   const item = page.locator('.card.event[aria-label*="Item Added"]').first()

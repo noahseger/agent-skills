@@ -418,7 +418,15 @@ function cardClass(b: Box) {
   }
   return state
 }
-const board = computed(() => layoutForView(props.layout, view.value, viewport.value.w))
+const outlineRadius = Number.parseFloat(token("--radius"))
+const board = computed(() =>
+  layoutForView(
+    props.layout,
+    view.value,
+    viewport.value.w,
+    outlineRadius + stroke.focus / (2 * scaleFactor.value),
+  ),
+)
 const drawing = computed(() =>
   cards.value === "names" ? summaryDrawing(board.value, scales.value.label, measure) : board.value,
 )
@@ -443,7 +451,6 @@ function reveal(event: FocusEvent) {
 }
 
 const ids = computed(() => identifiers(props.layout))
-const outlineRadius = Number.parseFloat(token("--radius"))
 // Header positions are in label coordinates, independent of the board's zoom.
 const visible = computed(() => {
   const { x, k } = view.value
@@ -637,7 +644,7 @@ defineExpose({
         <g v-if="board.trackSpacing > LINE_SPACING"
           :style="{ '--track-spacing': board.trackSpacing * scaleFactor + 'px' }" aria-hidden="true">
           <template v-for="(edge, i) in drawing.edges" :key="i">
-            <path v-if="edge.track" class="track-target" :data-edge="i" :d="polyline(edge.points.slice(1, 3))" />
+            <path v-if="edge.track || edge.sideOffset !== undefined" class="track-target" :data-edge="i" :d="polyline(edge.track ? edge.points.slice(1, 3) : edge.points.slice(0, 2))" />
           </template>
         </g>
         <!-- Keep the visible lines above every route's larger pointer target. -->

@@ -16,6 +16,7 @@ import {
   blocked,
   bounds,
   CARD_W,
+  CHANNEL_PAD,
   COL_W,
   CORNER,
   type Column,
@@ -322,18 +323,18 @@ test("events update views from below regardless of which side the event is on", 
   }
 })
 
-test("the earliest event gets the deepest available tracks, longest span first", () => {
+test("the earliest event gets the deepest available tracks below intervening cards", () => {
   const items = out.rows.find((row) => row.id === "stream:items")
   assert.ok(items)
   const routes = out.edges.flatMap((edge) => {
     const source = byId.get(edge.from)
     const target = byId.get(edge.to)
-    if (!source || !target || rowOf(source) !== items) return []
+    if (!edge.track || !source || !target || rowOf(source) !== items) return []
     const bend = edge.points[1]
     assert.ok(bend)
     return [{ source: source.name, target: target.name, y: bend[1] }]
   })
-  // All eight runs overlap between the last source and the first view.
+  // The six runs below Item Deleted overlap between it and the first view.
   routes.sort((a, b) => b.y - a.y)
   assert.deepEqual(
     routes.map(({ source, target }) => [source, target]),
@@ -344,55 +345,121 @@ test("the earliest event gets the deepest available tracks, longest span first",
       ["ItemCompleted", "ListCompleter"],
       ["ItemCompleted", "ItemSearch"],
       ["ItemCompleted", "ListItems"],
-      ["ItemDeleted", "ItemSearch"],
-      ["ItemDeleted", "ListItems"],
     ],
   )
   for (const [i, route] of routes.entries())
     assert.equal(route.y, items.y + items.h - (i + 1) * LINE_SPACING)
 })
 
-test("opposite approaches share a track while their turns into the view stay separate", () => {
-  const turn = (name: string) => {
-    const edge = out.edges.find((e) => byId.get(e.from)?.name === name && e.relation === "project")
-    const point = edge?.points.at(-2)
-    assert.ok(point)
-    return point
+test("clear event exits share a side, nearest destination first at every zoom", () => {
+  for (const scale of [1, 0.81, 0.586, 0.403, MIN_NAME_WIDTH / CARD_W]) {
+    const drawing = scale === 1 ? out : summaryDrawing(out, scale, measure)
+    const event = drawing.boxes.find((b) => b.name === "ItemDeleted")
+    assert.ok(event)
+    const routes = drawing.edges.filter((e) => e.from === event.id)
+    assert.equal(routes.length, 2)
+    for (const [i, target] of ["ListItems", "ItemSearch"].entries()) {
+      const edge = routes.find((e) => byId.get(e.to)?.name === target)
+      assert.ok(edge)
+      const [exit, bend, tip] = edge.points
+      assert.ok(exit && bend && tip)
+      assert.equal(edge.points.length, 3)
+      assert.equal(exit[0], event.x + event.w)
+      assert.ok(Math.abs(exit[1] - (event.y + event.h / 2 + (i - 0.5) * LINE_SPACING)) < 1e-8)
+      assert.equal(bend[1], exit[1])
+      assert.equal(bend[0], tip[0])
+      assert.ok(bend[0] > exit[0] && tip[1] < bend[1])
+    }
   }
-  const [left, y] = turn("ListCreated")
-  const [right, opposite] = turn("ListCompleted")
-  assert.equal(opposite, y)
-  assert.ok(right - left >= LINE_SPACING)
-  assert.equal(turn("ListDeleted")[1], y - LINE_SPACING)
 })
 
-test("a taller event outside a track's span does not push it down", () => {
-  const added = out.boxes.find((b) => b.name === "ItemAdded" && !b.compact)
-  const deleted = out.boxes.find((b) => b.name === "ItemDeleted")
-  assert.ok(added && deleted)
-  const turn = out.edges.find((e) => e.from === deleted.id && byId.get(e.to)?.name === "ListItems")
-    ?.points[1]
-  assert.ok(turn)
-  assert.ok(turn[1] < added.y + added.h)
-  assert.ok(turn[1] >= deleted.y + deleted.h + 2 * CORNER)
-})
-
-test("a backward update clears the arrow recording its event and stays in frame", () => {
-  const event = out.boxes.find((b) => b.kind === "event" && b.name === "ListCompleted")
+test("an event note reserves the side even when its paper shrinks to a badge", () => {
+  const noted = layout({
+    ...model,
+    notes: { ...model.notes, ItemDeleted: [{ kind: "info", text: "Why?" }] },
+  })
+  const event = noted.boxes.find((b) => b.name === "ItemDeleted")
   assert.ok(event)
-  const record = out.edges.find((e) => e.relation === "record" && e.to === event.id)
-  const update = out.edges.find((e) => e.relation === "project" && e.from === event.id)
-  assert.ok(record && update)
-  const [exit, bend, turn, tip] = update.points
-  assert.ok(exit && bend && turn && tip)
-  assert.equal(record.points.at(-1)?.[1], event.y)
-  assert.deepEqual(exit, [event.x + event.w / 2, event.y + event.h])
-  assert.equal(bend[0], exit[0])
-  assert.ok(bend[1] - exit[1] >= 2 * CORNER)
-  assert.ok(turn[0] < bend[0] && turn[1] === bend[1])
-  assert.ok(tip[0] === turn[0] && tip[1] < turn[1])
-  const source = bounds(out, { column: event.column })
-  assert.ok(source && source.y + source.h >= bend[1])
+  const paths = noted.edges.filter((e) => e.from === event.id)
+  assert.equal(paths.length, 2)
+  for (const edge of paths) {
+    assert.equal(edge.points[0]?.[1], event.y + event.h)
+    assert.ok(edge.track)
+  }
+})
+
+test("a fieldless event grows just enough for two clear exits", () => {
+  const board = structuredClone(model)
+  for (const slice of board.chapters.flatMap((c) => c.slices)) {
+    if (slice.name === "DeleteItem") slice.events = ["ItemDeleted()"]
+  }
+  const drawn = layout(board)
+  const event = drawn.boxes.find((b) => b.name === "ItemDeleted")
+  assert.ok(event && !event.fields.length)
+  assert.equal(event.h, 2 * CHANNEL_PAD + LINE_SPACING)
+  assert.equal(drawn.edges.filter((e) => e.from === event.id && !e.track).length, 2)
+})
+
+test("three neighboring views share an event side and keep their order in phone Fit", () => {
+  const source = model.chapters[0]?.slices[1]
+  const view = model.chapters[1]?.slices[1]
+  assert.ok(source && view)
+  const views = ["First", "Second", "Third"].map((name) => ({
+    ...view,
+    name,
+    read_models: [`${name}(id)`],
+    trigger: ["ItemAdded"],
+  }))
+  const board = layout({ ...model, chapters: [{ name: "Updates", slices: [source, ...views] }] })
+  const size = { w: 285, h: 844 }
+  const fit = fitTo(board, null, size, measure)
+  assert.ok(fit)
+  const fitted = layoutForView(board, fit, size.w)
+  const event = fitted.boxes.find((b) => b.name === "ItemAdded")
+  assert.ok(event)
+  const exits = fitted.edges.filter((e) => e.from === event.id)
+  assert.equal(exits.length, 3)
+  for (const [i, e] of exits.entries()) {
+    const start = e.points[0]
+    assert.ok(start)
+    assert.equal(start[0], event.x + event.w)
+    assert.ok(Math.abs(start[1] - event.y - event.h / 2 - (i - 1) * fitted.trackSpacing) < 1e-8)
+  }
+  assert.ok(event.h >= 2 * fitted.trackSpacing + 2 * CHANNEL_PAD)
+  const lane = fitted.rows.find((r) => r.id === "stream:items")
+  assert.ok(lane && event.y >= lane.y && event.y + event.h <= lane.y + lane.h)
+})
+
+test("opposite approaches rise separately and only the obstructed update drops", () => {
+  const route = (name: string) => {
+    const edge = out.edges.find((e) => byId.get(e.from)?.name === name && e.relation === "project")
+    assert.ok(edge)
+    return edge
+  }
+  const left = route("ListDeleted")
+  const right = route("ListCompleted")
+  const card = byId.get(right.from)
+  assert.ok(card)
+  assert.deepEqual(right.points[0], [card.x, card.y + card.h / 2])
+  assert.equal(left.points.length, 3)
+  assert.equal(right.points.length, 3)
+  const created = route("ListCreated")
+  assert.equal(created.track, 1)
+  const turns = [left, created, right].map((e) => e.points.at(-2)?.[0] ?? 0)
+  assert.ok(turns[0] !== undefined && turns[1] !== undefined && turns[2] !== undefined)
+  assert.ok(turns[1] - turns[0] >= LINE_SPACING && turns[2] - turns[1] >= LINE_SPACING)
+})
+
+test("summary turns reclaim space from hidden fields while clearing the visible cards", () => {
+  const drawing = summaryDrawing(out, 0.43, measure)
+  const source = drawing.boxes.find((b) => b.name === "ListCreated")
+  const obstacle = drawing.boxes.find((b) => b.name === "ListDeleted")
+  assert.ok(source && obstacle)
+  const edge = drawing.edges.find((e) => e.from === source.id)
+  const turn = edge?.points[1]
+  assert.ok(turn)
+  const gap = turn[1] - Math.max(source.y + source.h, obstacle.y + obstacle.h)
+  assert.ok(gap >= 2 * CORNER && gap <= LANE_PAD + CHANNEL_PAD)
 })
 
 test("a view nothing draws in full still gets a reference card", () => {
@@ -1021,13 +1088,13 @@ test("equal visible line counts have equal vertical insets regardless of hidden 
   }
 })
 
-test("return arrows leave below and use the lowest free tracks at every zoom", () => {
+test("bottom exits keep their track spacing as fields disappear", () => {
   const original = out.edges.map((e) => e.points.map((p) => [...p]))
   for (const scale of [1, 0.81, 0.727, 0.586, 0.403, 0.342, 0.32, MIN_NAME_WIDTH / CARD_W]) {
     const drawing = scale === 1 ? out : summaryDrawing(out, scale, measure)
     const tracks = new Map<string, Set<number>>()
     for (const edge of drawing.edges) {
-      if (!["project", "trigger", "query", "poll"].includes(edge.relation)) continue
+      if (!edge.track) continue
       const box = drawing.boxes.find((b) => b.id === edge.from)
       assert.ok(box)
       const lane = rowOf(byId.get(box.id) ?? box)
@@ -1045,7 +1112,7 @@ test("return arrows leave below and use the lowest free tracks at every zoom", (
       const sorted = [...gaps].sort((a, b) => a - b)
       assert.deepEqual(
         sorted,
-        sorted.map((_, i) => (i + 1) * LINE_SPACING),
+        sorted.map((_, i) => (sorted[0] ?? 0) + i * LINE_SPACING),
         id,
       )
     }
@@ -1960,8 +2027,8 @@ test("Fit spends only spare height and keeps the same cards and route order", ()
     const board = layoutForView(out, view, w)
     assert.ok(view.y + board.height * view.k <= h - FIT_MARGIN + 0.001)
     assert.deepEqual(
-      board.boxes.map(({ y, ...card }) => card),
-      out.boxes.map(({ y, ...card }) => card),
+      board.boxes.map(({ y, h, ...card }) => card),
+      out.boxes.map(({ y, h, ...card }) => card),
     )
     for (const edge of board.edges) {
       if (!edge.track) continue
