@@ -14,7 +14,7 @@ import {
 } from "../src/assemble.ts"
 import { toFeed } from "../src/spec.ts"
 import { validate } from "../src/validate.ts"
-import { blocked, connectionGroups, type Pt, wording } from "../viewer/src/layout.ts"
+import { blocked, connectionRows, type Pt, wording } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
 import { type C, d, m } from "./loose.ts"
 import { layout } from "./measure.ts"
@@ -2178,16 +2178,16 @@ test("the cart example archives the item in each cart that holds the repriced pr
   const labels = (name: string) => {
     const box = boxes.find((b) => b.name === name)
     assert.ok(box)
-    return connectionGroups(diagram, box).map((g) => g.label)
+    return connectionRows(diagram, box).map((g) => g.label)
   }
   assert.deepEqual(labels("ArchiveItemScheduler"), ["Triggered by", "Queries", "Issues"])
   assert.deepEqual(labels("ArchiveItem"), ["Issued by", "Queries", "Records"])
   assert.deepEqual(labels("ItemArchived"), ["Recorded by", "Updates"])
   assert.ok(view)
-  assert.deepEqual(labels("CartsWithProducts"), ["Updated by", "Queried by"])
-  const readers = connectionGroups(diagram, view).find((g) => g.label === "Queried by")
+  assert.deepEqual(labels("CartsWithProducts"), ["Updated by", "Queried by", "Queried by"])
+  const readers = connectionRows(diagram, view).filter((row) => row.relation === "query")
   assert.deepEqual(
-    readers?.boxes.map((box) => [box.kind, box.name]),
+    readers.map(({ box }) => [box.kind, box.name]),
     [
       ["automation", "ArchiveItemScheduler"],
       ["command", "ArchiveItem"],

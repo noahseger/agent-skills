@@ -60,7 +60,6 @@ const keyW = measure("KEY", "tag") + 10
     </g>
     <template v-if="level === 'detail'">
       <Mark :mark="box.mark" :at="[box.w - PAD - MARK_R - (box.canonical ? LINK_SPACE : 0), header.y]" />
-      <Fit v-if="at.detail !== undefined" class="subtitle" :text="box.detail ?? ''" :room="box.w - 2 * PAD" font="detail" :x="PAD" :y="at.detail" />
 
       <!-- A screen is a wireframe: inputs, a button, a table. -->
       <g v-for="input in at.inputs" :key="input.y" class="input" :transform="`translate(${PAD} ${input.y})`">
@@ -100,7 +99,6 @@ const keyW = measure("KEY", "tag") + 10
         </text>
       </g>
 
-      <line v-if="at.divider !== undefined" class="divider" :x1="PAD" :x2="box.w - PAD" :y1="at.divider" :y2="at.divider" />
       <template v-for="f in at.fields" :key="f.y">
         <Fit
           class="field"

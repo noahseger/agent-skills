@@ -63,6 +63,8 @@ button {
   min-width: var(--control);
 }
 
+.mnemonic::first-letter { text-decoration: underline; text-underline-offset: 0.15em; }
+
 kbd {
   display: inline-flex;
   align-items: center;
@@ -72,6 +74,8 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
   font: var(--font-key);
+  /* Center the capital letters, excluding the font’s descender space. */
+  line-height: 1cap;
 }
 
 .control:hover, .chapters button:is(:hover, .previewed):not([aria-current]) {
@@ -111,8 +115,8 @@ kbd {
 .badge { overflow: visible; }
 .badge circle { fill: var(--stroke); }
 .badge.info circle { fill: var(--muted); }
-.badge text { font: var(--font-badge); fill: var(--inverse); }
-.badge path {
+.badge g path { fill: var(--inverse); }
+.badge > path {
   fill: var(--panel);
   stroke: var(--stroke);
   stroke-width: 1.5;
@@ -254,12 +258,17 @@ kbd {
 .keys kbd { padding-inline: var(--s1); gap: calc(var(--s1) / 2); }
 .keys kbd .icon { width: 1cap; height: 1cap; stroke-width: 2.5; }
 .swatch .icon {
+  color: var(--symbol, var(--text));
   width: var(--s5);
   height: var(--s5);
   padding: calc(var(--s1) / 2);
   border-radius: var(--radius-xs);
 }
-[data-level="overview"] .swatch .icon { background: var(--overview-fill); }
+/* The overview uses bright element fills in both themes. */
+[data-level="overview"] .swatch .icon {
+  background: var(--overview-fill);
+  color: var(--print, var(--text));
+}
 .hcard.external, .swatch.external .icon { border-style: dashed; }
 .zoom { gap: 0; font-variant-numeric: tabular-nums; }
 .zoom .control:not(:has(.icon)) { min-width: 7ch; }
@@ -309,7 +318,7 @@ pre.error {
 .index { font-family: var(--mono); color: var(--accent); }
 .nav .slice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--s3) var(--s3);
+  grid-template-columns: minmax(0, 1fr) var(--s4) var(--s4);
 }
 
 .nav .slice:not([aria-current]) { color: var(--ink); }
@@ -355,12 +364,12 @@ pre.error {
   padding-block: var(--s1);
 }
 .connection .icon { margin-left: auto; color: var(--muted); flex: none; }
-.connection:is(:hover, :focus-visible) {
+button.connection:is(:hover, :focus-visible) {
   background: var(--accent-fill);
   border-radius: var(--radius-xs);
   box-shadow: 0 0 0 var(--s1) var(--accent-fill);
 }
-.connection:is(:hover, :focus-visible) .named { color: var(--accent); text-decoration: underline; }
+button.connection:is(:hover, :focus-visible) .named { color: var(--accent); text-decoration: underline; }
 h3 + .connection {
   padding-block: var(--heading-gap) max(var(--s1), var(--control) - var(--s5) - var(--heading-gap));
 }
@@ -399,7 +408,7 @@ h3 + .messages .about:first-child { padding-top: 0; }
   gap: var(--s1) var(--s2);
 }
 
-.detail dt, .word, .origin { color: var(--muted); }
+.detail dt, .word { color: var(--muted); }
 .specs-grid { display: grid; gap: var(--s4); }
 .hspec { padding-block: var(--s1) var(--s3); }
 .hspec + .hspec { border-top: var(--rule); padding-top: var(--section-gap); }
@@ -414,7 +423,7 @@ h3 + .messages .about:first-child { padding-top: 0; }
 .hstep .word { min-width: 6ch; }
 .hcards { display: grid; gap: var(--s2); }
 .hcard { padding: var(--s2) var(--s3); }
-.hcard:not(.error, .outcome) { border-color: color-mix(in srgb, var(--stroke) 24%, transparent); }
+.hcard:not(.error, .outcome) { border-color: color-mix(in srgb, var(--symbol, var(--stroke)) 19%, var(--panel)); }
 .hcard.mark { outline: var(--focus); outline-offset: 1px; }
 .outcome { --fill: var(--panel); --stroke: var(--line); --text: var(--ink); }
 .named + .hline { margin-top: var(--s1); }
@@ -440,7 +449,7 @@ h3 + .messages .about:first-child { padding-top: 0; }
 @media (max-width: 960px) {
   .nav, .scrim { position: absolute; inset: 0; z-index: 1; }
   .scrim { display: block; background: var(--scrim); }
-  .description, .control kbd { display: none; }
+  .description { display: none; }
   .zoom {
     grid-area: 4 / 1 / 5 / -1;
     justify-content: center;

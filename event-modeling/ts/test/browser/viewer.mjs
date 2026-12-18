@@ -8,6 +8,7 @@ import { chromium } from "playwright-core"
 import { load } from "../../src/assemble.ts"
 import { exportHtml } from "../../src/export.ts"
 import { toFeed } from "../../src/spec.ts"
+import { ICON_SIZE, MARK_R } from "../../viewer/src/layout.ts"
 
 const dir = mkdtempSync(join(tmpdir(), "em-viewer-"))
 const file = join(dir, "todo.html")
@@ -51,10 +52,135 @@ test("the offline viewer follows system changes until the reader chooses a theme
   assert.equal(await background(), light)
 })
 
-test("notes stay with their subjects and navigation reaches checks with no slice", async (t) => {
+test("slice focus keeps both ends of the route vivid and matches the legend", async (t) => {
+  const page = await open(t, 1584, 900, "#c8")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.keyboard.press("l")
+  await page.locator(".legend").waitFor()
+  const event = page.locator('.card.event[aria-label*="List Completed"]').first()
+  const trigger = page.locator('.card.event[aria-label*="Item Completed"]').first()
+  const other = page.locator('.card.event[aria-label*="Item Added"]').first()
+  const fill = (card) => card.locator(".shape").evaluate((el) => getComputedStyle(el).fill)
+  const swatch = page.locator(".swatch.event .icon")
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: theme })
+    for (const mode of ["detail", "overview"]) {
+      if (mode === "overview") await page.keyboard.press("f")
+      await page.locator(`.world[data-level="${mode}"]`).waitFor()
+      assert.equal(await fill(trigger), await fill(event))
+      assert.notEqual(await fill(other), await fill(event))
+      assert.equal(await fill(event), await swatch.evaluate((el) => getComputedStyle(el).backgroundColor))
+    }
+    await page.keyboard.press("f")
+  }
+})
+
+test("filled legend symbols remain distinct from their swatches in Fit", async (t) => {
+  const page = await open(t, 1152, 720, "", chess)
+  await page.keyboard.press("l")
+  await page.locator('.legend[data-level="overview"]').waitFor()
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    const ratios = await page.locator(".swatch path[fill]").evaluateAll((paths) => {
+      const ctx = document.createElement("canvas").getContext("2d")
+      const luminance = (color) => {
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (value) => {
+          const c = value / 255
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      return paths.map((path) => {
+        const ink = luminance(getComputedStyle(path).fill)
+        const bg = luminance(getComputedStyle(path.ownerSVGElement).backgroundColor)
+        return (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05)
+      })
+    })
+    assert.ok(ratios.length > 0 && Math.min(...ratios) >= 3, `${colorScheme} contrast: ${ratios}`)
+  }
+})
+
+test("services appear only in Elements, including on a compact reference", async (t) => {
+  const page = await open(t, 1440, 900, "#c6")
+  assert.equal(await page.locator(".world .card").filter({ hasText: "TodoService" }).count(), 0)
+  const elements = page.locator(".detail section").filter({ has: page.getByRole("heading", { name: "Elements" }) })
+  const service = elements.locator(".connection:has(.service)")
+  const check = async (method) => {
+    assert.doesNotMatch(await page.locator(".detail h2").innerText(), /TodoService/)
+    assert.equal(await service.locator(".named").innerText(), `TodoService/${method}`)
+    assert.equal(await service.locator(".icon").count(), 0)
+    assert.equal(await page.locator(".detail").getByText(/TodoService/).count(), 1)
+  }
+  await check("GetList")
+  assert.deepEqual(await elements.locator(".connection .named").allTextContents(), [
+    "Item Added", "Item Completed", "Item Deleted", "List Items", "List Screen", "TodoService/GetList",
+  ])
+  await elements.locator("button").filter({ hasText: "List Items" }).click()
+  await check("GetList")
+  assert.equal(await elements.locator("button[aria-description='Updated by']").count(), 3)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator(".card.command.compact").first().dispatchEvent("click")
+  await check("AddItem")
+  await page.locator(".card.event").first().dispatchEvent("click")
+  assert.equal(await service.count(), 0)
+})
+
+test("guide controls underline the shortcut once and still toggle independently", async (t) => {
+  const page = await open(t, 1440, 900)
+  for (const name of ["Legend", "Shortcuts"]) {
+    const button = page.getByRole("button", { name, exact: true })
+    const key = await button.getAttribute("aria-keyshortcuts")
+    assert.equal(key, name[0])
+    assert.equal(await button.locator("kbd").count(), 0)
+    assert.equal(await button.locator(".mnemonic").evaluate(el => getComputedStyle(el, "::first-letter").textDecorationLine), "underline")
+    await page.keyboard.press(key.toLowerCase())
+    assert.equal(await button.getAttribute("aria-expanded"), "true")
+  }
+  assert.equal(await page.locator(".reference-controls [aria-expanded=true]").count(), 2)
+})
+
+test("canvas notes open the same owner as Notes & checks in Fit and detail", async (t) => {
+  for (const [hash, key] of [["", null], ["#c0", "Enter"], ["#c0", "Space"]]) {
+    const page = await open(t, 1440, 900, hash)
+    const note = page.locator('.sticky[aria-label*="Names are unique per user"]')
+    if (key) {
+      assert.equal(await note.evaluate((el) => el.tabIndex), 0)
+      await note.press(key)
+    } else await note.click()
+    assert.equal(new URL(page.url()).hash, "#c0/event/ListCreated")
+    assert.match(await page.locator(".detail").innerText(), /Names are unique per user/)
+  }
+})
+
+test("specifications trace the local card and distinguish a screen from its command", async (t) => {
+  const page = await open(t, 1440, 900, "#c9")
+  await page.locator(".hcard.command").first().hover()
+  assert.equal(await page.locator(".card.command.compact.lit").count(), 1)
+  assert.equal(await page.locator(".card.automation.lit").count(), 0)
+  await page.mouse.move(40, 18)
+  assert.equal(await page.locator(".card.lit").count(), 0)
+  assert.equal(new URL(page.url()).hash, "#c9")
+  const screen = await open(t, 1440, 900, "#c0/ui/CreateList")
+  assert.equal(await screen.locator(".hcard.command.mark").count(), 0)
+})
+
+test("informational notes leave Notes & checks unmarked", async (t) => {
+  const page = await open(t, 1152, 720, "")
+  const notes = page.getByRole("button", { name: /Notes & checks/ })
+  assert.equal(await notes.locator(".badge").count(), 0)
+  await notes.click()
+  assert.match(await page.locator(".detail").innerText(), /Names are unique per user/)
+})
+
+test("Notes & checks flags questions once alongside model warnings", async (t) => {
   const model = JSON.parse(readFileSync("test/todo-app.json", "utf8"))
   const question = "Can a list have two owners?"
-  model.slices[0].comments = [{ kind: "question", description: question }]
+  model.slices[0].comments = [
+    { kind: "question", description: question },
+    { kind: "question", description: "Can ownership change?" },
+  ]
   const feed = {
     name: "Todo",
     description: "A shared shopping list",
@@ -68,7 +194,11 @@ test("notes stay with their subjects and navigation reaches checks with no slice
   assert.equal(await page.locator(".nav .slice .question").count(), 1)
   const notes = page.getByRole("button", { name: /Notes & checks/ })
   assert.equal(await notes.locator(".warning").count(), 1)
-  assert.equal(await notes.locator(".question").count(), 0)
+  const questionMark = notes.getByRole("img", { name: "Question" })
+  assert.equal(await questionMark.count(), 1)
+  assert.equal((await questionMark.boundingBox()).width, ICON_SIZE)
+  const compact = page.locator(".world .sticky .badge.question").first()
+  assert.equal((await compact.boundingBox()).width, 2 * MARK_R)
   await notes.press("Enter")
   assert.equal(new URL(page.url()).hash, "#model")
   assert.match(await page.locator(".detail").innerText(), /Missing stream description/)
@@ -137,6 +267,44 @@ test("on a phone the selected command has a full title and readable fields in th
   assert.ok(rect.y >= canvas.y && rect.y + rect.height <= canvas.y + canvas.height)
   const fields = await page.locator(".detail td.name").allTextContents()
   assert.ok(fields.includes("listId") && fields.includes("userId"))
+})
+
+test("a pan follows the pointer across the sidebar and ends without selecting a card", async (t) => {
+  const page = await open(t, 1440, 900, "#c0")
+  const card = page.locator(".card.command").first()
+  const start = await card.boundingBox()
+  const x = Math.round(start.x + 20)
+  const y = Math.round(start.y + 20)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(180, y, { steps: 5 })
+  assert.equal(await page.locator(".canvas.dragging").count(), 1)
+  await page.mouse.move(x + 42, y)
+  await page.mouse.up()
+  assert.equal(await page.locator(".canvas.dragging").count(), 0)
+  assert.ok(Math.abs((await card.boundingBox()).x - start.x - 42) < 1)
+  assert.equal(new URL(page.url()).hash, "#c0")
+  await card.click()
+  assert.equal(new URL(page.url()).hash, "#c0/command/CreateList")
+})
+
+test("leaving a keyboard-focused sidebar row restores its preview", async (t) => {
+  const page = await open(t, 1440, 900, "#c0")
+  for (const [selector, preview] of [
+    [".nav .slice", ".slice-head.hover"],
+    [".detail .connection", ".card.lit"],
+  ]) {
+    const row = page.locator(selector).nth(1)
+    await page.keyboard.press("Tab")
+    await row.focus()
+    assert.equal(await page.locator(preview).count(), 1)
+    await row.hover()
+    await page.mouse.move(40, 18)
+    assert.equal(await row.evaluate((el) => el.matches(":focus-visible")), true)
+    assert.equal(await page.locator(preview).count(), 1)
+    await row.blur()
+    assert.equal(await page.locator(preview).count(), 0)
+  }
 })
 
 test("trace one arrow with a pointer or keyboard without opening the inspector", async (t) => {
@@ -234,6 +402,9 @@ test("the inspector wraps a query at its arguments without splitting field names
   const feed = toFeed(await load(join(process.cwd(), "examples/cart")))
   writeFileSync(cart, exportHtml("viewer/dist", JSON.stringify(feed)))
   const page = await open(t, 1152, 720, "#c4", cart)
+  assert.deepEqual(await page.locator(".detail .connection .named").allTextContents(), [
+    "Price Changed", "Carts with Products", "Archive Item Scheduler", "Archive Item", "Item Archived",
+  ])
   const firstLines = (cells) =>
     cells.evaluateAll((els) =>
       els.map((el) => {

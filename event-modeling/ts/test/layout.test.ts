@@ -27,7 +27,6 @@ import {
   direct,
   FIELD_BASELINE,
   FIELD_H,
-  FIELD_INSET,
   FIT_MARGIN,
   face,
   firstCard,
@@ -74,6 +73,7 @@ import {
   served,
   shortIds,
   sliceHeader,
+  sliceRows,
   source,
   stickies,
   summaryDrawing,
@@ -737,7 +737,6 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           w: CARD_W,
           title,
           fields: ["id", "name"],
-          detail: "SomeService",
           compact,
           form: ["name"],
           button: "Add",
@@ -748,7 +747,6 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
         const titleEnd = header.y + (title.length - 0.5) * TITLE_LINE
         const tops = [
           titleEnd,
-          ...(at.detail === undefined ? [] : [at.detail + TEXT_DROP]),
           ...at.inputs.map((i) => i.y + 17),
           ...(at.button === undefined ? [] : [at.button + 20]),
           ...(at.table === undefined ? [] : [at.table + 44]),
@@ -761,13 +759,11 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           `${where}: lines in order`,
         )
         assert.ok(Math.max(...tops) <= at.h, `${where}: ${Math.max(...tops)} > ${at.h}`)
-        if (compact) {
-          assert.equal(at.detail, undefined, `${where}: a name-only card has no service line`)
-          assert.equal(at.fields.length + at.inputs.length, 0, where)
-        } else {
-          assert.notEqual(at.detail, undefined, `${where}: draws its service line`)
-          assert.equal(at.fields.length + at.inputs.length, kind === "ui" ? 1 : 2, where)
-        }
+        assert.equal(
+          at.fields.length + at.inputs.length,
+          compact ? 0 : kind === "ui" ? 1 : 2,
+          where,
+        )
       }
     }
   }
@@ -819,6 +815,7 @@ test("compact notes follow the visible card, independent of paper height and sli
     const group = badges.filter((n) => n.subject === "List Created")
     assert.equal(group.length, scale >= 0.35 ? 3 : 1)
     for (const [i, badge] of group.entries()) {
+      assert.equal(hashOf(badge.to), "#c0/event/ListCreated")
       assert.equal(badge.y, event.y + event.h / 2)
       const prev = group[i - 1]
       if (prev) assert.ok((badge.x - prev.x) * scale >= 2 * MARK_R + SUMMARY_PAD - 1e-8)
@@ -1121,8 +1118,8 @@ test("a long name wraps inside its card, which grows to hold it; a note is as ta
   for (const line of long.title) assert.ok(measure(line, "title") <= long.w - 24, line)
   assert.equal(long.h, short.h + TITLE_LINE)
   const note = { text: "Rate limited.", kind: "critical" } as const
-  const [wide] = stickies([note], 0, "Complete Vendor Connection", measure)
-  const [narrow] = stickies([note], 0, "Create List", measure)
+  const [wide] = stickies([note], { column: 0 }, "Complete Vendor Connection", measure)
+  const [narrow] = stickies([note], { column: 0 }, "Create List", measure)
   assert.deepEqual(wide?.lines, ["Rate limited."])
   assert.equal(wide?.h, narrow?.h, "the subject takes no room")
 })
@@ -1344,6 +1341,11 @@ test("a call's external event is drawn in the system's lane, and a later trigger
   assert.ok(called.edges.some((e) => e.from === command.id && e.to === first.id))
   assert.deepEqual(later, [])
   assert.ok(called.edges.some((e) => e.from === first.id && e.to === gear.id))
+  const translation = called.boxes.filter((box) => box.column === 1)
+  assert.deepEqual(
+    sliceRows(called, translation).map(({ box }) => box.kind),
+    ["external", "automation", "command", "event"],
+  )
 })
 
 test("a call reads command, external event, the event of ours that keeps its answer, so the command draws no arrow to that event", () => {
@@ -1388,6 +1390,10 @@ test("a call reads command, external event, the event of ours that keeps its ans
   assert.ok(edge(command.id, logged.id), "an event that keeps no answer is the command's own")
   const call = edge(command.id, answered.id)
   assert.ok(call?.points?.every(([x]) => x >= kept.x + kept.w))
+  assert.deepEqual(
+    sliceRows(out, out.boxes).map(({ box }) => box.name),
+    ["Ask", "Ask", "Answered", "Kept", "Logged"],
+  )
 })
 
 test("a command's outcomes stand side by side in their lane, each joined to the command", () => {
@@ -1761,6 +1767,26 @@ test("a chapter's bounds take in all its slices and the notes above its band", (
   }
 })
 
+test("Notes & checks includes questions on a slice before it has any cards", () => {
+  const draft = structuredClone(model)
+  const chapter = draft.chapters[0]
+  assert.ok(chapter)
+  const column = chapter.slices.length
+  const text = "Who starts this step?"
+  chapter.slices.push({
+    name: "Pending",
+    actor: "",
+    aggregate: "",
+    tests: [],
+    notes: [{ kind: "question", text }],
+  })
+  const found = modelNotes(layout(draft)).filter((n) => n.text === text)
+  assert.deepEqual(
+    found.map((n) => n.to),
+    [{ column }],
+  )
+})
+
 test("model notes link to their chapter, slice or original card exactly once", () => {
   const noted = layout({
     ...model,
@@ -1828,15 +1854,20 @@ test("parallel arrows, slice outlines and swimlane dividers share the same spaci
   }
 })
 
-test("field rows have matching insets at the divider and card bottom", () => {
+test("the title icon and final field share the card inset", () => {
   for (const box of out.boxes) {
     const card = face(box)
     const first = card.fields[0]
     const last = card.fields.at(-1)
     if (!first || !last) continue
-    assert.ok(card.divider !== undefined)
-    assert.equal(first.y - FIELD_BASELINE - card.divider, FIELD_INSET)
-    assert.equal(card.h - (last.y - FIELD_BASELINE + FIELD_H), FIELD_INSET)
+    const header = cardHeader(box, 1)
+    assert.equal(header.y - ICON_SIZE / 2, PAD)
+    assert.equal(card.h - last.y, PAD)
+    assert.equal(last.y - first.y, (card.fields.length - 1) * FIELD_H)
+    assert.equal(
+      first.y - FIELD_BASELINE,
+      2 * PAD + ICON_SIZE + (box.title.length - 1) * TITLE_LINE,
+    )
   }
 })
 
@@ -2122,20 +2153,13 @@ test("a lane grows to hold the notes beside its cards, so none overflows its lan
       )
 })
 
-test("the lane of commands and views is Interaction, and their cards name the service, not the screen", () => {
+test("service ownership leaves card geometry unchanged in the Interaction lane", () => {
   const middle = out.rows.find((r) => r.id === "middle")
   assert.equal(middle?.label, "Interaction")
-  const add = out.columns.findIndex((c) => c.label === "AddItem")
-  const card = (kind: Box["kind"]) => out.boxes.find((b) => b.column === add && b.kind === kind)
-  assert.equal(card("command")?.detail, "TodoService")
-  assert.equal(card("ui")?.detail, undefined)
-  const list = out.columns.findIndex((c) => c.label === "TodoList")
-  const view = out.boxes.find((b) => b.column === list && b.kind === "readModel" && !b.compact)
-  assert.equal(view?.detail, "TodoService")
-  assert.ok(
-    out.boxes.every((b) => !b.compact || b.detail === undefined),
-    "a name-only card has none",
-  )
+  const copy = structuredClone(model)
+  for (const chapter of copy.chapters)
+    for (const slice of chapter.slices) if (slice.ui) slice.ui = slice.ui.replace(/^[^/]+\//, "")
+  assert.deepEqual(layout(copy).boxes, out.boxes)
 })
 
 test("what is said about a declaration in no slice stands on its column and its card, not the model", () => {

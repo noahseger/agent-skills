@@ -1,5 +1,8 @@
 <script setup lang="ts">
-defineProps<{ control: { key: string; alternate?: string; label: string; run: () => void } }>()
+defineProps<{
+  control: { key: string; alternate?: string; label: string; run: () => void }
+  showLabel?: boolean
+}>()
 
 function keyName(key: string) {
   return key === "+" ? "plus" : key
@@ -16,6 +19,6 @@ function keyName(key: string) {
     @click="control.run()"
   >
     <slot />
-    <kbd v-if="/^[A-Z]$/.test(control.key)" aria-hidden="true">{{ control.key }}</kbd>
+    <span v-if="showLabel" class="mnemonic">{{ control.label }}</span>
   </button>
 </template>

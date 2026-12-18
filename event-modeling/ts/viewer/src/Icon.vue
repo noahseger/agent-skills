@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { ICON_SIZE } from "./layout.ts"
 
-const paths = {
-  ui: "M2 3.75h20v13H2z M12 17v4 M7.5 21h9",
-  command: "M2 9.8 21.5 2.5 14.2 22l-3.4-8.8L2 9.8Z M10.8 13.2 21.5 2.5",
-  event: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6",
-  readModel: "M3.75 3.75h16.5v16.5H3.75z M3.75 9h16.5 M3.75 14.5h16.5 M10 9v11.25",
+const filled = {
+  command:
+    "M1.8 10.6Q.6 10 2 9.4L21.2 2Q22.5 1.5 22 2.9L14.7 22Q14.1 23.4 13.4 22L10.3 14.4 18.2 5.8 9.6 12.9Z",
+  event:
+    "M22.5 12A10.5 10.5 0 1 1 1.5 12A10.5 10.5 0 1 1 22.5 12Z M5.8 12.4L7.5 10.7 10.6 13.8 16.5 7.8 18.2 9.5 10.6 17.2Z",
+  readModel:
+    "M2 4Q2 2 4 2H20Q22 2 22 4V20Q22 22 20 22H4Q2 22 2 20Z M4 8H9V13H4Z M11 8H20V13H11Z M4 15H9V20H4Z M11 15H20V20H11Z",
   automation:
-    "M9.8 2h4.4l.6 2.6 2.2 1.3 2.6-.8 2.2 3.8-2 1.9v2.4l2 1.9-2.2 3.8-2.6-.8-2.2 1.3-.6 2.6H9.8l-.6-2.6L7 18.1l-2.6.8-2.2-3.8 2-1.9v-2.4l-2-1.9 2.2-3.8 2.6.8 2.2-1.3Z M15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 1 1 6.6 0",
+    "M9.5 1.5h5l.8 3 2 1.2 3-.9 2.5 4.3-2.3 2v2l2.3 2-2.5 4.3-3-.9-2 1.2-.8 3h-5l-.8-3-2-1.2-3 .9-2.5-4.3 2.3-2v-2l-2.3-2 2.5-4.3 3 .9 2-1.2Z M16.4 12a4.4 4.4 0 1 1-8.8 0 4.4 4.4 0 1 1 8.8 0",
+}
+
+const paths = {
+  ...filled,
+  ui: "M2 3.75h20v13H2z M12 17v4 M7.5 21h9",
   external:
     "M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0 M2.5 12h19 M12 2.5C6.5 7 6.5 17 12 21.5C17.5 17 17.5 7 12 2.5Z",
   chapters: "M3 5h1 M8 5h13 M3 12h1 M8 12h13 M3 19h1 M8 19h13",
@@ -35,6 +42,7 @@ defineProps<{ name: keyof typeof paths }>()
 
 <template>
   <svg class="icon" :width="ICON_SIZE" :height="ICON_SIZE" viewBox="0 0 24 24" aria-hidden="true">
-    <path :d="paths[name]" />
+    <path v-if="name in filled" :d="paths[name]" fill="currentColor" fill-rule="evenodd" stroke="none" />
+    <path v-else :d="paths[name]" />
   </svg>
 </template>

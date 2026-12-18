@@ -10,9 +10,12 @@ at first glance? Does it still feel inviting after following several connections
 | Reader's task | Design rule |
 | --- | --- |
 | Find my place | Keep chapter, slice and lane labels legible as the diagram changes detail. Zooming in should never shrink them. |
-| Find open decisions | Mark notes beside their subjects. Keep the model-wide list in navigation and reserve the breadcrumb for location. |
-| Trace a relationship | Use arrowheads for direction and dashes for queries and polling. Highlight the path on hover and keyboard focus. Keep neighboring names and fields readable for comparison. |
-| Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair color with names or symbols wherever space permits. |
+| Find open decisions | Open the same subject from a canvas note and from Notes & checks. A badge combining notes on several cards opens their shared slice. Keep questions distinct from validation warnings in both shape and color. Show one question mark on Notes & checks when the model contains any question notes, even if their subjects are offscreen. Reserve the breadcrumb for location. |
+| Trace a relationship | Use arrowheads for direction and dashes for queries and polling. Highlight the path on hover and keyboard focus. Keep both endpoints in color and quiet the surrounding cards without hiding their fields. |
+| Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair flat color with filled symbols. Reserve violet for interaction. Test orange against the dark canvas, where a low-lightness orange can read as brown. |
+| Scan related elements | Show inputs before the step that uses them and results afterward. Start with the trigger before queried views. Include direct inputs from other slices once and stop there. Keep relationship descriptions available to assistive technology. |
+| Locate a service | Keep service names off canvas cards. Show the Service pill and full method last in Elements for the slice and its command or view. Resolve references at the declaration. Reserve chevrons for links. |
+| Recognize a shortcut | Underline the initial when it is the shortcut. Keep keycaps inside the guide, where readers compare key combinations. |
 | Compare examples | Keep Given, When and Then in reading order. Start each field on a new line at the same left edge so readers can scan down the names. Give values more contrast than field names and keep short values beside their labels. Indent longer values when they need a separate line. |
 | Read in either theme | Follow the system appearance until the reader chooses a theme. Check contrast against the actual background, including muted and selected states. |
 
@@ -21,6 +24,11 @@ at first glance? Does it still feel inviting after following several connections
 Define type sizes and color roles in [theme tokens](src/tokens.css). The [interface](src/style.css)
 and [diagram](src/canvas.css) use those roles. For example, the legend and diagram
 share the same arrow styles so a query stays recognizable in both places.
+
+Use the standard icon box for panel markers. Match the visible circle of the
+event icon. On the canvas, compact markers leave room for slice identifiers.
+Use the same glyphs at both sizes. In Fit, pair bright legend swatches with
+dark symbols in both themes so the shapes remain legible without color.
 
 Cabin sets the interface and model names. Space Mono sets fields and identifiers.
 The viewer serves the Latin webfonts locally and loads them before measuring the
@@ -70,6 +78,11 @@ cards approach. Keep full cards visible while stepping between slices, even
 when a tall slice needs a smaller scale.
 Only switch back to summaries when the reader zooms out past that framing or
 chooses an overview such as Fit. Keep header sizing independent of card detail.
+
+Keep previews temporary. Leaving a row restores the keyboard reader's place.
+Match examples to cards by type and name. Prefer the occurrence in the example's
+slice so a repeated command lights up beside its processor. A drag that crosses
+the canvas edge should keep moving the diagram until release without opening a card.
 
 A visible line takes priority over nearby arrows’ invisible pointer targets.
 Limit each target to the spacing between routes at the current zoom so readers

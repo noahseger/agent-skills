@@ -79,8 +79,7 @@
 .edge.dashed { stroke-dasharray: 4 4; }
 .edge.dim { stroke-width: 1; marker-end: url(#arrow-dim); }
 .edge.lit { stroke-width: 2; marker-end: url(#arrow-lit); }
-/* Desaturate unrelated cards so their names and fields remain readable. */
-.world:not([data-level="overview"]) .card.dim {
+.card.dim:is(.ui, .external) {
   --text: var(--muted);
   --fill: var(--inset);
   --stroke: var(--border);
@@ -95,18 +94,17 @@
 }
 
 .paper { rx: var(--radius-xs); }
+.card .shape { stroke-width: 1; }
 .card.external .shape { stroke-dasharray: 5 3; }
 .card.lit .shape, .card.selected .shape { stroke: var(--accent); }
 .card.lit .shape { stroke-width: 2; }
 .card.selected .shape { stroke-width: 2.25; }
 /* SVG text starts on the baseline. Center its capitals on the icon. */
 .card .title { font: var(--font-title); fill: currentColor; transform: translateY(0.5cap); }
-.card.compact .title { font-weight: var(--medium); }
+.card .icon { color: var(--symbol, currentColor); }
 .chapter text.summary, .card .title.summary, .sticky text.summary { font: var(--font-summary); fill: currentColor; }
 .card .title.summary-small { font: var(--font-summary-small); }
-.card .subtitle { font: var(--font-detail); fill: currentColor; }
-.card .divider { stroke: currentColor; opacity: 0.22; }
-.card .field { font: var(--font-field); fill: currentColor; }
+.card .field { font: var(--font-field); fill: var(--field, currentColor); }
 .card .field.key { font: var(--font-key); }
 .card .key-mark { fill: currentColor; }
 .key-mark rect { opacity: 0.13; }
@@ -125,11 +123,12 @@
 .table .col, .table .more { font: var(--font-table); fill: var(--muted); }
 .table line { stroke: var(--line); }
 .table .cell { fill: var(--border); }
-.card .link rect { fill: var(--panel); stroke: var(--border); }
-.card .link { color: var(--accent); }
+.card .link rect { fill: currentColor; fill-opacity: 0.08; }
+.card .link .icon { color: inherit; stroke-width: 2; }
 .app:not(.keyed) .card .link:hover rect { stroke: var(--accent); }
 
 .world [tabindex]:focus { outline: none; }
+.world .sticky:focus-visible > g > .badge { outline: var(--focus); outline-offset: 2px; border-radius: 50%; }
 .world [tabindex]:focus-visible > :is(.shape, rect),
 .world .slice-head:focus-visible:not(.selected) path,
 .world .slice-head:focus-visible + .slice-outline.selected {
@@ -142,7 +141,7 @@
 .world:not([data-level="detail"]) .edge { vector-effect: non-scaling-stroke; }
 .world:not([data-level="detail"]) .edge:not(.lit) { stroke-width: 1; }
 .world:not([data-level="detail"]) .shape { vector-effect: non-scaling-stroke; }
-[data-level="overview"] .card:not(.dim) .shape { fill: var(--overview-fill); }
+[data-level="overview"] .card .shape { fill: var(--overview-fill); }
 
 
 .preview {

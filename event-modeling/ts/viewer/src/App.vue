@@ -106,6 +106,7 @@ const routeTarget = Number.parseFloat(token("--route-target"))
 const drawn = computed(() => (model.value ? layout(model.value, measure, routeTarget) : null))
 const flagged = computed(() => drawn.value?.columns.filter((col) => col.messages.length) ?? [])
 const notes = computed(() => (drawn.value ? modelNotes(drawn.value) : []))
+const hasQuestions = computed(() => notes.value.some((note) => note.kind === "question"))
 const selectedBox = computed(() => (drawn.value && boxOf(drawn.value, picked.value)) ?? null)
 const selectedColumn = computed(() => {
   const sel = picked.value
@@ -304,14 +305,14 @@ onUnmounted(() => {
     <pre v-if="error !== null" class="error" role="alert">{{ error }}</pre>
     <main class="body">
       <button v-if="drawn && drawerOpen" type="button" class="scrim" tabindex="-1" aria-label="Close navigation" @click="closeDrawer" />
-      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :selected="selection" @model="go('model')" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
+      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :has-questions="hasQuestions" :selected="selection" @model="go('model')" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
         <section class="reference" aria-label="Reference">
           <div class="reference-controls">
-            <ShortcutButton :control="legendControl" :aria-expanded="guides.legend">
-              <Icon name="legend" />{{ legendControl.label }}
+            <ShortcutButton show-label :control="legendControl" :aria-expanded="guides.legend">
+              <Icon name="legend" />
             </ShortcutButton>
-            <ShortcutButton :control="shortcutsControl" :aria-expanded="guides.shortcuts">
-              <Icon name="keyboard" />{{ shortcutsControl.label }}
+            <ShortcutButton show-label :control="shortcutsControl" :aria-expanded="guides.shortcuts">
+              <Icon name="keyboard" />
             </ShortcutButton>
           </div>
           <div v-if="guides.legend || guides.shortcuts" ref="guideArea" class="guides">
@@ -330,7 +331,7 @@ onUnmounted(() => {
               </dl>
               <dl aria-label="Zoom">
                 <template v-for="control in zoomControls" :key="control.key">
-                  <dt><kbd>{{ control.key }}</kbd><kbd v-if="'alternate' in control">{{ control.alternate }}</kbd></dt><dd>{{ control.label }}</dd>
+                  <dt><kbd>{{ control.key === "-" ? "−" : control.key }}</kbd><kbd v-if="'alternate' in control">{{ control.alternate }}</kbd></dt><dd>{{ control.label }}</dd>
                 </template>
               </dl>
             </section>
@@ -348,6 +349,7 @@ onUnmounted(() => {
         v-model:preview="previewColumn"
         :connection="previewConnection"
         @select-card="pick"
+        @select-note="go($event, { zoom: true })"
         @select-slice="go({ column: $event }, { zoom: true })"
         @select-chapter="selectChapter"
         @link="follow"

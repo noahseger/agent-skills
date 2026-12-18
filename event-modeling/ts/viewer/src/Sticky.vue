@@ -13,11 +13,16 @@ import Mark from "./Mark.vue"
 
 // A note on the canvas: square paper in its kind's colour, lighter than the card it is about, level
 // with it: its kind's badge, then its text, as in a panel.
+defineEmits<{ open: [] }>()
 defineProps<{ sticky: Sticky | NoteBadge; scale: number }>()
 </script>
 
 <template>
-  <g class="sticky" :class="sticky.kind" :transform="`translate(${sticky.x} ${sticky.y})`" role="note" :aria-label="`${sticky.kind} note on ${sticky.subject}: ${sticky.text}`">
+  <g class="sticky" :class="sticky.kind" :transform="`translate(${sticky.x} ${sticky.y})`" role="button" tabindex="0"
+    @click.stop="$emit('open')"
+    @keydown.enter.stop="$emit('open')"
+    @keydown.space.stop.prevent="$emit('open')"
+    :aria-label="`${sticky.kind} note on ${sticky.subject}: ${sticky.text}`">
     <title>{{ sticky.subject }}: {{ sticky.text }}</title>
     <g v-if="!('lines' in sticky)" :transform="`scale(${1 / scale})`">
       <Mark :mark="sticky.kind" :at="[0, 0]" />

@@ -13,7 +13,6 @@ const CHAR: Record<Font, number> = {
   tag: 7,
   chapter: 7,
   slice: 6.5,
-  detail: 5.5,
   field: 6.3,
   key: 6.3,
   input: 5,

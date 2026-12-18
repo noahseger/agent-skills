@@ -52,6 +52,7 @@ const props = defineProps<{
   connection: string | null
 }>()
 const emit = defineEmits<{
+  selectNote: [to: Scope]
   selectCard: [box: Box]
   selectSlice: [column: number]
   selectChapter: [chapter: number]
@@ -201,12 +202,14 @@ function scale(factor: number) {
   const floor = Math.min(0.1, view.value.k)
   return Math.min(3, Math.max(floor, view.value.k * factor))
 }
-let last: { x: number; y: number } | null = null
+let last: { id: number; x: number; y: number } | null = null
 let moved = false
 function down(e: PointerEvent) {
-  if (e.button !== 0) return
+  if (last || e.button !== 0 || !(e.target instanceof Element)) return
   if (travelling.value) moveTo(view.value)
-  last = { x: e.clientX, y: e.clientY }
+  // Keep the original click target even when the pointer crosses the canvas boundary.
+  e.target.setPointerCapture(e.pointerId)
+  last = { id: e.pointerId, x: e.clientX, y: e.clientY }
   moved = false
   dragging.value = true
 }
@@ -231,19 +234,22 @@ function move(e: PointerEvent) {
     hoverColumn.value = trace.value === null ? columnAt(e) : null
     return
   }
+  if (last.id !== e.pointerId) return
   const dx = e.clientX - last.x
   const dy = e.clientY - last.y
-  if (Math.abs(dx) + Math.abs(dy) > 2) moved = true
+  if (!moved && Math.abs(dx) + Math.abs(dy) <= 2) return
+  moved = true
   pan(dx, dy)
-  last = { x: e.clientX, y: e.clientY }
+  last.x = e.clientX
+  last.y = e.clientY
 }
-function up() {
+function up(e: PointerEvent) {
+  if (last?.id !== e.pointerId) return
   last = null
   dragging.value = false
 }
 function leave() {
   clearTrace()
-  up()
   hoverColumn.value = null
 }
 /** The slice whose column a point below the slice names is in, empty space included. */
@@ -253,7 +259,6 @@ function sliceAt(e: MouseEvent): number | null {
 // A click selects what is under it: above the slice names a chapter, below them a slice, anywhere
 // in its column; a card selects itself. Nothing there clears the selection.
 function click(e: MouseEvent) {
-  if (moved) return
   const { x, y } = at(e)
   const chapter = props.layout.chapters.findIndex((c) => c.title && within(x, c))
   const column = sliceAt(e)
@@ -334,19 +339,29 @@ const lit = computed(() => {
   }
   const target =
     preview.value ??
-    props.layout.boxes.find((b) => b.id === (props.selectedBox ?? props.connection))
-  if (!target) return null
-  // A selected card follows its own links. Hovering a declaration also reveals its repeats.
-  const ids = !preview.value
-    ? new Set([target.id])
-    : new Set(
-        props.layout.boxes
-          .filter((b) => b.kind === target.kind && b.name === target.name)
-          .map((b) => b.id),
-      )
+    props.layout.boxes.find((b) => b.id === (props.connection ?? props.selectedBox))
+  // A slice and its arrows share one set of endpoints. Only explicitly targeted cards get rings.
+  if (!target && selectedColumn.value === null) return null
+  const ids = new Set<string>()
+  if (!target) {
+    for (const b of props.layout.boxes) if (b.column === selectedColumn.value) ids.add(b.id)
+  } else if (preview.value) {
+    // Hovering a declaration also reveals its repeats.
+    for (const b of props.layout.boxes)
+      if (b.kind === target.kind && b.name === target.name) ids.add(b.id)
+  } else ids.add(target.id)
   const cards = new Set(ids)
   const edges = new Set<number>()
-  const endpoint = props.selectedBox && !preview.value ? props.connection : null
+  // A prior event in a specification may have no direct edge to the selected card.
+  const selected = props.selectedBox
+  const endpoint =
+    selected &&
+    target &&
+    !preview.value &&
+    target.id !== selected &&
+    props.layout.edges.some((e) => touches(e, selected) && touches(e, target.id))
+      ? selected
+      : null
   props.layout.edges.forEach((edge, i) => {
     if (!ids.has(edge.from) && !ids.has(edge.to)) return
     if (endpoint && !touches(edge, endpoint)) return
@@ -355,29 +370,19 @@ const lit = computed(() => {
     cards.add(edge.to)
   })
   if (endpoint && edges.size) ids.add(endpoint)
-  return { named: ids, cards, edges }
+  return { named: target ? ids : new Set<string>(), cards, edges }
 })
 
-// Selecting a chapter dims the arrows from and to other chapters; selecting a slice, every arrow
-// that neither starts nor ends in it.
-const away = computed(() => {
+const outsideChapter = computed(() => {
   const sel = props.selected
-  if (!sel) return new Set<number>()
-  if ("chapter" in sel) return outside(props.layout, sel.chapter)
-  const inSlice = new Set(
-    props.layout.boxes.filter((b) => b.column === sel.column).map((b) => b.id),
-  )
-  return new Set(
-    props.layout.edges.flatMap((e, i) => (inSlice.has(e.from) || inSlice.has(e.to) ? [] : [i])),
-  )
+  return sel && "chapter" in sel ? outside(props.layout, sel.chapter) : new Set<number>()
 })
 
 // Keep the trigger’s stream legible even when its card is offscreen.
 const used = computed(() => (props.selected ? usedLanes(props.layout, props.selected) : null))
 
 function edgeClass(i: number) {
-  if (!lit.value)
-    return { dim: away.value.has(i), lit: selectedColumn.value !== null && !away.value.has(i) }
+  if (!lit.value) return { dim: outsideChapter.value.has(i), lit: false }
   return { lit: lit.value.edges.has(i), dim: !lit.value.edges.has(i) }
 }
 const highlightedRead = computed(() =>
@@ -517,6 +522,8 @@ defineExpose({
     @pointermove="move"
     @pointerup="up"
     @pointercancel="up"
+    @lostpointercapture="up"
+    @click.capture="moved && $event.detail && $event.stopPropagation()"
     @pointerleave="leave"
     @wheel="wheel"
   >
@@ -579,7 +586,7 @@ defineExpose({
           />
         </g>
 
-        <Sticky v-for="(note, i) in notes" :key="i" :sticky="note" :scale="scales.label" />
+        <Sticky v-for="(note, i) in notes" :key="i" :sticky="note" :scale="scales.label" @open="emit('selectNote', note.to)" />
 
         <template v-for="(band, i) in bands" :key="i">
           <g
@@ -587,7 +594,7 @@ defineExpose({
             class="chapter"
             :class="{ selected: activeChapter === i }"
             :transform="`scale(${1 / scales.label}) translate(${band.x} ${bandY})`"
-            @click.stop="!moved && emit('selectChapter', i)"
+            @click.stop="emit('selectChapter', i)"
           >
             <title>{{ band.title }}</title>
             <rect :width="band.room" :height="CHAPTER_H" fill="transparent" />
@@ -632,7 +639,7 @@ defineExpose({
           :scale="scales.card"
           :level="cards"
           :class="cardClass(box)"
-          @click.stop="!moved && emit('selectCard', box)"
+          @click.stop="emit('selectCard', box)"
           @pick="emit('selectCard', box)"
           @link="emit('link', $event)"
           @pointermove="!travelling && !dragging && ($event.movementX || $event.movementY) && (hovered = box)"

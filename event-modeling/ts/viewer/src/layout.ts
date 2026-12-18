@@ -38,7 +38,6 @@ export type Font =
   | "tag"
   | "chapter"
   | "slice"
-  | "detail"
   | "field"
   | "key"
   | "input"
@@ -83,8 +82,6 @@ export interface Box {
   keys: string[]
   /** A list view, titled with `[]`. */
   list?: true
-  /** A second line under the name: the service that handles a command or serves a view. */
-  detail?: string
   /** How tall the summary can grow while keeping its center and clearing adjacent arrows. */
   summaryHeight?: number
   /** Name only: a reference to a view, or a later appearance of an element. */
@@ -182,6 +179,7 @@ export interface Chapter {
 
 /** A note drawn on the canvas: its kind's icon, then its text, cut to a few lines that fit. */
 export interface Sticky {
+  to: Scope
   kind: NoteKind
   /** What the note is about, as words: where it stands says so, and its tooltip names it. */
   subject: string
@@ -198,6 +196,10 @@ export interface SpecCard {
   /** One `field = value` per line. */
   lines: string[]
 }
+
+/** Screen methods can share a name with the command they issue. */
+export const matchesSpecCard = (box: Box, card: SpecCard) =>
+  box.name === card.name && box.kind === card.kind
 
 export interface SpecStep {
   word: "given" | "when" | "then"
@@ -244,7 +246,6 @@ export const SLOT_GAP = 32
 export const TITLE_LINE = 17
 export const SUMMARY_LINE = 12
 export const FIELD_H = 17
-export const FIELD_INSET = 6
 // Centre the 8px capitals on each row, using the same baseline as the KEY badge.
 export const FIELD_BASELINE = FIELD_H / 2 + 4
 export const ARROWHEAD = 10
@@ -273,7 +274,6 @@ export const TITLE_X = PAD + ICON_SIZE + ICON_GAP
 export const LINK_SIZE = 24
 export const LINK_SPACE = (LINK_SIZE + ICON_SIZE) / 2 + ICON_GAP
 const COMPACT_H = PAD * 2 + ICON_SIZE
-const TITLE_H = COMPACT_H - 4
 export const SUMMARY_PAD = 4
 const SUMMARY = { font: "summary", line: SUMMARY_LINE, pad: SUMMARY_PAD } as const
 const SMALL = { font: "summary-small", line: 11, pad: 3 } as const
@@ -449,22 +449,22 @@ export const gravest = (notes: readonly Note[] | undefined): NoteKind | undefine
   (Object.keys(ICON) as NoteKind[]).find((kind) => notes?.some((n) => n.kind === kind))
 
 /**
- * Notes on `subject` stacked from `top`, each its kind's icon then its text, cut to `STICKY_LINES`
+ * Notes on `subject` stacked, each its kind's icon then its text, cut to `STICKY_LINES`
  * lines; the detail shows the whole text.
  */
 export function stickies(
   notes: readonly Note[],
-  top: number,
+  to: Scope,
   subject: string,
   measure: Measure,
 ): Sticky[] {
   const room = NOTE_W - NOTE_TEXT_X - NOTE_PAD
   const note = (s: string) => measure(s, "note")
-  let y = top
+  let y = 0
   return notes.map(({ text, kind }) => {
     const lines = fitLines(text, room, STICKY_LINES, note)
     const h = lines.length * STICKY_LINE + 2 * NOTE_PAD
-    const sticky = { kind, subject, text, lines, x: 0, y, h }
+    const sticky = { to, kind, subject, text, lines, x: 0, y, h }
     y += sticky.h + STICKY_GAP
     return sticky
   })
@@ -525,9 +525,6 @@ export const titleDrop = (box: Pick<Box, "title">) => (box.title.length - 1) * T
 
 /** Where each line a card draws stands, from the card's top, and the height that holds them all. */
 export interface Face {
-  /** The service line's baseline. */
-  detail?: number
-  divider?: number
   /** Each field and its baseline. */
   fields: { text: string; y: number }[]
   /** A screen's wireframe: each input and its top, its button's top, its table's. */
@@ -537,48 +534,37 @@ export interface Face {
   h: number
 }
 
-/**
- * Every line a card draws, and how tall it is to hold them: its title's lines, the service line, then
- * its fields or its screen's wireframe. The renderer uses the same measurements as the layout.
- */
+/** The renderer and layout share the positions of fields and screen controls beneath the title. */
 export function face(
   box: Pick<
     Box,
-    "kind" | "title" | "fields" | "detail" | "compact" | "form" | "button" | "table" | "tableRows"
+    "kind" | "title" | "fields" | "compact" | "form" | "button" | "table" | "tableRows"
   >,
 ): Face {
-  const drop = titleDrop(box)
-  const ui = !box.compact && box.kind === "ui"
-  const detail = box.compact ? undefined : box.detail
-  const fields = box.compact || ui ? [] : box.fields
-  if (!ui && fields.length === 0 && detail === undefined) {
-    return { fields: [], inputs: [], h: COMPACT_H + drop }
+  const header = COMPACT_H + titleDrop(box)
+  if (box.compact || (box.kind !== "ui" && box.fields.length === 0)) {
+    return { fields: [], inputs: [], h: header }
   }
-  const top = TITLE_H + drop
-  const body = top + (detail === undefined ? 0 : 14)
-  const lines = detail === undefined ? {} : { detail: top + 4 }
-  if (!ui) {
-    const at = fields.map((text, i) => ({
+  if (box.kind !== "ui") {
+    const at = box.fields.map((text, i) => ({
       text,
-      y: body + FIELD_INSET + FIELD_BASELINE + i * FIELD_H,
+      y: header + FIELD_BASELINE + i * FIELD_H,
     }))
     return {
-      ...lines,
-      ...(fields.length ? { divider: body } : {}),
       fields: at,
       inputs: [],
-      h: body + fields.length * FIELD_H + (fields.length > 0 ? 2 * FIELD_INSET : FIELD_INSET),
+      // Match the last baseline’s bottom inset to the title icon’s top inset.
+      h: (at.at(-1)?.y ?? header) + PAD,
     }
   }
   const form = box.form ?? []
-  const inputs = form.map((text, i) => ({ text, y: body + 2 + i * INPUT_H }))
-  let y = body + 4 + form.length * INPUT_H
+  const inputs = form.map((text, i) => ({ text, y: header - 2 + i * INPUT_H }))
+  let y = header + form.length * INPUT_H
   const button = box.button === undefined ? undefined : y
   if (button !== undefined) y += BUTTON_H
   const table = box.table === undefined ? undefined : y
   if (table !== undefined) y += TABLE_H
   return {
-    ...lines,
     fields: [],
     inputs,
     ...(button !== undefined && { button }),
@@ -972,7 +958,6 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
     kind: Kind,
     el: Element,
     extra: {
-      detail?: string
       compact?: boolean
       reference?: boolean
       form?: string[]
@@ -996,7 +981,6 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
       fields: el.fields,
       keys: el.keys,
       ...(el.list && { list: true }),
-      ...(extra.detail === undefined || extra.compact || earlier ? {} : { detail: extra.detail }),
       ...(extra.form === undefined ? {} : { form: extra.form }),
       ...(extra.button === undefined ? {} : { button: extra.button }),
       ...(extra.table === undefined
@@ -1023,7 +1007,7 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
         : kind === "ui"
           ? extra.notes
           : model.notes[el.name]
-    if (own) box.notes = stickies(own, 0, words(el.name), measure)
+    if (own) box.notes = stickies(own, { column, kind, name: el.name }, words(el.name), measure)
     if (!extra.reference && kind !== "ui" && !first.has(key)) first.set(key, box)
     return box
   }
@@ -1075,12 +1059,9 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
     const events: Placed[] = []
     const calls: Placed[] = []
 
-    // The service handles the command and serves the view; the screen shows only its name and form.
-    const slash = s.ui?.indexOf("/") ?? -1
-    const service = s.ui && slash >= 0 ? { detail: s.ui.slice(0, slash) } : {}
     // A screen in each actor's lane.
     if (s.ui) {
-      const method = s.ui.slice(slash + 1)
+      const method = s.ui.slice(s.ui.indexOf("/") + 1)
       // The wireframe is the command's form or the view's table.
       const query = s.context?.map((f) => f.name) ?? []
       const form = s.command ? parse(s.command).fields : query
@@ -1125,12 +1106,12 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
       useActor(s.runner ?? "system")
     }
     for (const rm of s.read_models ?? []) {
-      const box = make(i, "readModel", parse(rm), service)
+      const box = make(i, "readModel", parse(rm))
       readModels.push(box)
       into("middle:top", i, box)
     }
     if (s.command) {
-      command = make(i, "command", parse(s.command), service)
+      command = make(i, "command", parse(s.command))
       into("middle:bottom", i, command)
     }
     for (const ev of s.events ?? []) {
@@ -1314,11 +1295,11 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
   // width; the canvas makes a row for them as tall as the tallest, and none for no notes.
   const top = HEADER_H - CHAPTER_H - BAND_GAP
   let above = 0
-  for (const at of chapters) {
+  for (const [chapter, at] of chapters.entries()) {
     const notes = model.notes[at.name]
     if (!notes) continue
     let [x, y, row] = [at.x, top, 0]
-    at.notes = stickies(notes, 0, at.title, measure).map((n) => {
+    at.notes = stickies(notes, { chapter }, at.title, measure).map((n) => {
       if (x > at.x && x + NOTE_W > at.x + at.w) [x, y, row] = [at.x, y + row + STICKY_GAP, 0]
       const placed = { ...n, x, y }
       x += NOTE_W + STICKY_GAP
@@ -1348,7 +1329,8 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
       if (!col || !railX.has(col)) continue
       if (!railEnd.has(col)) {
         railEnd.set(col, b.y)
-        if (col.slice.notes) stack(col, stickies(col.slice.notes, 0, col.title, measure), b.y)
+        if (col.slice.notes)
+          stack(col, stickies(col.slice.notes, { column: col.index }, col.title, measure), b.y)
       }
       if (b.notes) stack(col, b.notes, b.y)
       end = Math.max(end, (railEnd.get(col) ?? 0) - STICKY_GAP)
@@ -1632,22 +1614,20 @@ export type Selection =
   | { chapter: number }
   | { column: number; kind?: Kind; name?: string }
 
-/** Read each note at its source. A slice's rail also contains copies of its cards' notes. */
+/** A draft slice can have questions before it has any cards to hold a note rail. */
 export function modelNotes(layout: Layout) {
   const notes: (Note & { subject: string; to: Scope })[] = []
-  const add = (source: Note[] | undefined, to: Scope) => {
-    if (!source?.length) return
+  const add = (source: Note[] | undefined, to: Scope | undefined) => {
+    if (!source?.length || !to) return
     const subject = crumbs("", layout, to)
       .slice(1)
       .map((part) => part.text)
       .join(" › ")
     for (const { kind, text } of source) notes.push({ kind, text, subject, to })
   }
-  for (const [index, chapter] of layout.chapters.entries()) add(chapter.notes, { chapter: index })
+  for (const chapter of layout.chapters) add(chapter.notes, chapter.notes?.[0]?.to)
   for (const col of layout.columns) add(col.slice.notes, { column: col.index })
-  for (const { notes, name, kind, column } of layout.boxes) {
-    add(notes, { column, name, kind })
-  }
+  for (const box of layout.boxes) add(box.notes, box.notes?.[0]?.to)
   const order = Object.keys(ICON)
   return notes.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 }
@@ -1689,24 +1669,51 @@ export function touches(edge: Link, id: string) {
   return edge.from === id || edge.to === id
 }
 
-/** Group the inspector links by role, using card IDs so repeated names stay separate. */
-export function connectionGroups(layout: Layout, selected: Box) {
+// What starts a step comes before the views it queries.
+const queriesLast = (a: Edge, b: Edge) =>
+  Number(a.relation === "query") - Number(b.relation === "query")
+
+/** Follow each slice step back to its inputs, stopping at the first card outside the slice. */
+export function sliceRows(layout: Layout, cards: Box[]) {
+  const local = new Set(cards.map((box) => box.id))
+  const byId = new Map(layout.boxes.map((box) => [box.id, box]))
+  const inputs = layout.edges.filter((edge) => local.has(edge.to)).sort(queriesLast)
+  const incoming = Map.groupBy(inputs, (edge) => edge.to)
+  const seen = new Set<string>()
+  const rows: { box: Box; label?: string }[] = []
+  const visit = (box: Box, via?: Edge) => {
+    if (seen.has(box.id)) return
+    seen.add(box.id)
+    for (const edge of incoming.get(box.id) ?? []) {
+      const source = byId.get(edge.from)
+      if (source) visit(source, edge)
+    }
+    const input = via && ["trigger", "poll", "project", "query"].includes(via.relation)
+    rows.push(input ? { box, label: RELATION[via.relation][1] } : { box })
+  }
+  // Start with outcomes so even a query drawn above its trigger stays beside its consumer.
+  const sources = new Set(inputs.map((edge) => edge.from))
+  for (const box of cards) if (!sources.has(box.id)) visit(box)
+  for (const box of cards) visit(box)
+  return rows.length > 1 ? rows : []
+}
+
+/** Inspector rows in flow order. Card IDs keep repeated names separate. */
+export function connectionRows(layout: Layout, selected: Box) {
   const { id } = selected
   const byId = new Map(layout.boxes.map((box) => [box.id, box]))
-  const groups = new Map<string, Box[]>()
-  // What starts the step comes before any views it queries.
-  const edges = layout.edges.filter((edge) => touches(edge, id))
-  edges.sort((a, b) => Number(a.relation === "query") - Number(b.relation === "query"))
+  const rows: { box: Box; label: string; relation: Edge["relation"] }[] = []
+  const edges = layout.edges.filter((edge) => touches(edge, id)).sort(queriesLast)
   for (const incoming of [true, false]) {
     for (const edge of edges) {
       if ((incoming ? edge.to : edge.from) !== id) continue
       const next = byId.get(incoming ? edge.from : edge.to)
       if (!next) continue
       const label = RELATION[edge.relation][incoming ? 1 : 0]
-      groups.set(label, [...(groups.get(label) ?? []), next])
+      rows.push({ box: next, label, relation: edge.relation })
     }
   }
-  return Array.from(groups, ([label, boxes]) => ({ label, boxes }))
+  return rows
 }
 
 /** The card a selection names, if it is drawn. */
@@ -1771,7 +1778,7 @@ export const isSlice = (scope: Scope | null): scope is { column: number } =>
   scope !== null && "column" in scope && scope.name === undefined
 
 /** The event or polled view that starts an automation can live in another slice. */
-export function automationStart(layout: Layout, cards: Box[]) {
+function automationStart(layout: Layout, cards: Box[]) {
   const processor = cards.find((b) => b.kind === "automation")
   const start =
     processor &&
@@ -1947,7 +1954,9 @@ export function summaryDrawing(layout: Layout, scale: number, measure: Measure) 
   return { boxes, edges }
 }
 
-export type NoteBadge = Pick<Sticky, "subject" | "text" | "kind" | "x" | "y"> & { count?: number }
+export type NoteBadge = Pick<Sticky, "to" | "subject" | "text" | "kind" | "x" | "y"> & {
+  count?: number
+}
 
 /** Compact badges follow their visible owner. The paper positions only apply at detail zoom. */
 export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure: Measure) {
@@ -1958,14 +1967,17 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
     if (!first) return
     const x = left + MARK_R / scale
     if (notes.length * step - SUMMARY_PAD <= room) {
-      for (const [i, { kind, subject, text }] of notes.entries()) {
-        badges.push({ kind, subject, text, x: x + (i * step) / scale, y })
+      for (const [i, { to, kind, subject, text }] of notes.entries()) {
+        badges.push({ to, kind, subject, text, x: x + (i * step) / scale, y })
       }
       return
     }
     // Retain every subject and message when only the most urgent badge fits.
     const count = notes.length
+    // A combined badge about several cards opens the slice that lists them all.
+    const to = first.to
     badges.push({
+      to: "column" in to && notes.some((n) => n.to !== to) ? { column: to.column } : to,
       kind: gravest(notes) ?? first.kind,
       subject: first.subject,
       text: notes

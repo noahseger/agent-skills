@@ -3,9 +3,18 @@ import { computed, onMounted, onUnmounted, useTemplateRef, watch } from "vue"
 import { identifiers } from "./identifiers.ts"
 import type { Layout, Selection } from "./layout.ts"
 import Mark from "./Mark.vue"
+import { rowPreview } from "./preview.ts"
 
-const props = defineProps<{ layout: Layout; overview: boolean; selected: Selection | null }>()
+const props = defineProps<{
+  layout: Layout
+  overview: boolean
+  hasQuestions: boolean
+  selected: Selection | null
+}>()
 const preview = defineModel<number | null>("preview", { required: true })
+const { row: previewRow } = rowPreview<number>((index) => {
+  preview.value = index
+})
 const ids = computed(() => identifiers(props.layout))
 const sel = computed(() => (typeof props.selected === "object" ? props.selected : null))
 const selectedColumn = computed(() =>
@@ -34,6 +43,7 @@ defineEmits<{ model: []; select: [column: number]; chapter: [chapter: number] }>
     <nav ref="nav" class="chapters panel" aria-label="Model, chapters and slices">
       <button type="button" :aria-current="selected === 'model' ? 'true' : undefined" @click="$emit('model')">
         Notes &amp; checks
+        <Mark v-if="hasQuestions" mark="question" />
         <Mark :mark="layout.model.mark" />
       </button>
       <template v-for="(chapter, ci) in layout.chapters" :key="chapter.name + ci">
@@ -52,8 +62,7 @@ defineEmits<{ model: []; select: [column: number]; chapter: [chapter: number] }>
           type="button"
           class="slice"
           :class="{ inside: chapter.title, previewed: preview === col.index }"
-          @pointerenter="preview = col.index" @pointerleave="preview = null"
-          @focus="preview = col.index" @blur="preview = null"
+          v-on="previewRow(col.index)"
           :aria-current="col.index === selectedColumn ? 'true' : undefined"
           @click="$emit('select', col.index)"
         >
