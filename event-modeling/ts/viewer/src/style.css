@@ -161,30 +161,21 @@ kbd {
 }
 .theme .control:has(:focus-visible) { outline: var(--focus); }
 
-.crumbs, .model-home, .crumbs button, .status, .zoom {
+.crumbs, .status, .zoom {
   display: flex;
   align-items: center;
   gap: var(--s2);
   white-space: nowrap;
 }
 
-.crumbs, .crumbs button, .crumbs > span, .crumbs button > span:first-child, .description {
+.crumbs { min-width: 0; }
+.crumbs button, .crumbs > span, .description {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.crumbs, .crumbs .model-home { overflow: visible; }
-.crumbs .model-home { gap: var(--s1); }
-.crumbs .notes-button {
-  flex: none;
-  justify-content: center;
-  min-width: var(--s6);
-  min-height: var(--s6);
-  border-radius: var(--radius-xs);
-}
-.crumbs .notes-button:hover { background: var(--accent-fill); }
 .crumbs button:first-child, .crumbs > span:last-child { color: var(--ink); }
 .crumbs > button:not(:first-child) { flex-shrink: 4; }
 .crumbs button:hover { color: var(--accent); }
@@ -315,7 +306,6 @@ pre.error {
 }
 .chapters button { width: 100%; }
 .nav .chapter { margin-top: var(--chapter-gap); }
-.nav .chapter:first-child { margin-top: 0; }
 .index { font-family: var(--mono); color: var(--accent); }
 .nav .slice {
   display: grid;
@@ -339,6 +329,8 @@ pre.error {
   }
 }
 .detail {
+  /* Target and source share the row. A short target leaves more room for a long expression. */
+  --mapping-column: 50%;
   width: clamp(340px, 27vw, 420px);
   border-left: var(--rule);
 }
@@ -396,12 +388,13 @@ h3 + .messages .about:first-child { padding-top: 0; }
 .detail td.name { padding-left: calc(var(--depth) * var(--s4)); }
 .detail td + td { color: var(--muted); padding-left: var(--s2); }
 .hint { text-align: right; }
+.hint:has(.mapping-source) { width: var(--mapping-column); }
 .annotation { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
 .annotation .link { display: block; margin-bottom: var(--s1); }
 .said { text-align: left; padding: var(--s2); font-family: var(--sans); }
 .detail dl {
   display: grid;
-  grid-template-columns: fit-content(55%) 1fr;
+  grid-template-columns: fit-content(var(--mapping-column)) 1fr;
   align-items: baseline;
   gap: var(--s1) var(--s2);
 }
@@ -460,7 +453,7 @@ h3 + .messages .about:first-child { padding-top: 0; }
 @media (max-width: 720px) {
   .top { gap: var(--s2); padding: var(--s2); }
   .crumbs { font-size: var(--text-md); }
-  .crumbs .model-home { flex-shrink: 4; }
+  .crumbs > button:first-child { flex-shrink: 4; }
   .status-label {
     position: absolute;
     width: 1px;

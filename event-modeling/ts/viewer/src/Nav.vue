@@ -16,22 +16,26 @@ const selectedChapter = computed(() =>
 )
 const nav = useTemplateRef("nav")
 function revealSelection() {
-  if (sel.value) nav.value?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" })
+  nav.value?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" })
 }
 // Overview numbers can wrap earlier titles and move the selected row.
-watch([sel, () => props.overview], revealSelection, { flush: "post" })
+watch([() => props.selected, () => props.overview], revealSelection, { flush: "post" })
 // Opening the reference panel can put the selected slice below the fold.
 const observer = new ResizeObserver(revealSelection)
 onMounted(() => {
   if (nav.value) observer.observe(nav.value)
 })
 onUnmounted(() => observer.disconnect())
-defineEmits<{ select: [column: number]; chapter: [chapter: number] }>()
+defineEmits<{ model: []; select: [column: number]; chapter: [chapter: number] }>()
 </script>
 
 <template>
   <aside class="nav" aria-label="Navigation and reference">
-    <nav ref="nav" class="chapters panel" aria-label="Chapters and slices">
+    <nav ref="nav" class="chapters panel" aria-label="Model, chapters and slices">
+      <button type="button" :aria-current="selected === 'model' ? 'true' : undefined" @click="$emit('model')">
+        Notes &amp; checks
+        <Mark :mark="layout.model.mark" />
+      </button>
       <template v-for="(chapter, ci) in layout.chapters" :key="chapter.name + ci">
         <button
           v-if="chapter.title"

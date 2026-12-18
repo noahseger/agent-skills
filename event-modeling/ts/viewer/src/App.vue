@@ -23,9 +23,8 @@ import {
   type Scope,
   type Selection,
 } from "./layout.ts"
-import Mark from "./Mark.vue"
 import Messages from "./Messages.vue"
-import { measure } from "./measure.ts"
+import { measure, token } from "./measure.ts"
 import Nav from "./Nav.vue"
 import { read } from "./read.ts"
 import ShortcutButton from "./ShortcutButton.vue"
@@ -65,16 +64,11 @@ const drawerOpen = ref(false)
 const navigationVisible = computed(() => !compact.value || drawerOpen.value)
 const chaptersButton = useTemplateRef("chaptersButton")
 
-function showLegend() {
-  const saved = localStorage.getItem("em.legend")
-  return saved ? saved === "open" : !compact.value
-}
-const guides = reactive({ legend: showLegend(), shortcuts: false })
+const guides = reactive({ legend: localStorage.getItem("em.legend") === "open", shortcuts: false })
 const guideArea = useTemplateRef("guideArea")
 function resetNavigation() {
   compact.value = breakpoint.matches
   drawerOpen.value = false
-  guides.legend = showLegend()
 }
 function openDrawer() {
   drawerOpen.value = true
@@ -108,7 +102,8 @@ const shortcutsControl = { key: "S", label: "Shortcuts", run: () => toggleGuide(
 const legendControl = { key: "L", label: "Legend", run: () => toggleGuide("legend") }
 const controls = [...zoomControls, legendControl, shortcutsControl]
 
-const drawn = computed(() => (model.value ? layout(model.value, measure) : null))
+const routeTarget = Number.parseFloat(token("--route-target"))
+const drawn = computed(() => (model.value ? layout(model.value, measure, routeTarget) : null))
 const flagged = computed(() => drawn.value?.columns.filter((col) => col.messages.length) ?? [])
 const notes = computed(() => (drawn.value ? modelNotes(drawn.value) : []))
 const selectedBox = computed(() => (drawn.value && boxOf(drawn.value, picked.value)) ?? null)
@@ -284,14 +279,9 @@ onUnmounted(() => {
       <h1 class="crumbs">
         <template v-for="(crumb, i) in path" :key="crumb.level">
           <span v-if="i > 0" class="sep" aria-hidden="true">›</span>
-          <span v-if="i === 0" class="model-home">
-            <button type="button" title="Return to the model overview" @click="go(null, { zoom: true })"><span>{{ crumb.text }}</span></button>
-            <button type="button" class="notes-button" title="Model notes and checks" aria-label="Model notes and checks" @click="go('model')">
-              <Mark :mark="notes[0]?.kind ?? (drawn?.model.mark ? undefined : 'info')" />
-              <Mark :mark="drawn?.model.mark" />
-            </button>
-          </span>
-          <button v-else-if="i < path.length - 1" type="button" :title="crumb.text" @click="go(crumb.to, { zoom: true })">{{ crumb.text }}</button>
+          <button v-if="i === 0 || i < path.length - 1" type="button"
+            :title="i === 0 ? 'Return to the model overview' : crumb.text"
+            @click="go(crumb.to, { zoom: true })">{{ crumb.text }}</button>
           <span v-else :title="crumb.text">{{ crumb.text }}</span>
         </template>
       </h1>
@@ -314,7 +304,7 @@ onUnmounted(() => {
     <pre v-if="error !== null" class="error" role="alert">{{ error }}</pre>
     <main class="body">
       <button v-if="drawn && drawerOpen" type="button" class="scrim" tabindex="-1" aria-label="Close navigation" @click="closeDrawer" />
-      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :selected="selection" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
+      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :selected="selection" @model="go('model')" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
         <section class="reference" aria-label="Reference">
           <div class="reference-controls">
             <ShortcutButton :control="legendControl" :aria-expanded="guides.legend">

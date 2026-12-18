@@ -47,6 +47,7 @@ import {
   LANE_PAD,
   LINE_SPACING,
   labelScales,
+  layoutForView,
   MARK_R,
   MAX_ZOOM,
   MIN_NAME_WIDTH,
@@ -87,6 +88,7 @@ import {
   valueLines,
   wording,
   wrap,
+  zoomAt,
   zoomLevel,
 } from "../viewer/src/layout.ts"
 import { read } from "../viewer/src/read.ts"
@@ -829,6 +831,42 @@ test("compact notes follow the visible card, independent of paper height and sli
   }
 })
 
+test("slice names use the space between the outline and visible header badges", () => {
+  const copy: Board = structuredClone(model)
+  const slice = copy.chapters[0]?.slices[0]
+  assert.ok(slice)
+  slice.notes = [
+    { kind: "info", text: "First note" },
+    { kind: "question", text: "Second note" },
+  ]
+  const drawn = layout(copy)
+  const col = drawn.columns[0]
+  assert.ok(col)
+  col.mark = "warning"
+  for (const scale of [0.1, 0.155, 0.19, 0.24, 0.3, 0.47, 0.8]) {
+    const header = sliceHeader(col, scale, 8)
+    const center: number = (col.x + col.w / 2) * scale
+    const badges = noteBadges(drawn, drawn.boxes, scale, measure).filter(
+      (n) => n.y < drawn.nameY + NAME_H,
+    )
+    assert.ok(badges.length)
+    const first = badges[0]
+    const last = badges.at(-1)
+    assert.ok(first && last)
+    const right = first.x * scale - MARK_R - SUMMARY_PAD
+    const lastRight =
+      last.x * scale +
+      MARK_R +
+      (last.count ? SUMMARY_PAD + measure(String(last.count), "summary") : 0)
+    assert.ok(lastRight + SUMMARY_PAD <= center + header.markX - MARK_R + 1e-8)
+    if (zoomLevel(scale) !== "overview") {
+      const left = center - header.width / 2 + Math.max(SUMMARY_PAD, PAD * scale)
+      assert.ok(Math.abs(center + header.textX - (left + right) / 2) < 1e-8)
+      assert.ok(Math.abs(header.room - (right - left)) < 1e-8)
+    }
+  }
+})
+
 test("an element's notes stand in a rail beside its slice, level with its first card, which keeps its height", () => {
   const copy: Board = JSON.parse(JSON.stringify(model))
   copy.notes.ItemAdded = [
@@ -850,7 +888,11 @@ test("an element's notes stand in a rail beside its slice, level with its first 
   for (const scale of [0.1, 0.5, 1]) {
     const header = sliceHeader(col, scale, 8)
     const centre: number = (col.x + col.w / 2) * scale + header.textX
-    assert.ok(Math.abs(centre - (full.x + full.w / 2) * scale) < 1e-9)
+    const anchor: { x: number; w: number } = zoomLevel(scale) === "overview" ? full : col
+    assert.ok(Math.abs(centre - (anchor.x + anchor.w / 2) * scale) < 1e-9)
+    if (zoomLevel(scale) !== "overview") {
+      assert.equal(header.room, header.width - 2 * Math.max(SUMMARY_PAD, PAD * scale))
+    }
     assert.equal(header.width, (col.w - 2 * SLICE_INSET) * scale)
     assert.equal(header.radius, 8 * scale, "the header follows the outline at every zoom")
   }
@@ -1833,10 +1875,11 @@ test("zoom holds a common anchor and a long pan preserves the scale", () => {
 
 test("a fitted slice fills the viewport top to bottom, centred, no closer than MAX_ZOOM", () => {
   const scope = { column: out.columns.findIndex((c) => c.label === "AddItem") }
-  const b = bounds(out, scope)
   for (const h of [800, 1000]) {
     const v = fitTo(out, scope, { w: 1200, h }, measure)
-    assert.ok(b && v)
+    assert.ok(v)
+    const b = bounds(layoutForView(out, v, 1200), scope)
+    assert.ok(b)
     const titleHeight = zoomLevel(v.k) === "detail" ? v.k * NAME_H : nameHeight(v.k)
     const top = v.y + v.k * (b.y + NAME_H) - titleHeight
     assert.ok(Math.abs(top - 24) < 1e-9, "slice name at the margin")
@@ -1847,6 +1890,72 @@ test("a fitted slice fills the viewport top to bottom, centred, no closer than M
     )
   }
   assert.equal(fitTo(out, scope, { w: 1e5, h: 1e5 }, measure)?.k, MAX_ZOOM)
+})
+
+test("Fit spends only spare height and keeps the same cards and route order", () => {
+  const w = 600
+  const height = (h: number) => {
+    const view = fitTo(out, null, { w, h }, measure)
+    assert.ok(view)
+    const board = layoutForView(out, view, w)
+    assert.ok(view.y + board.height * view.k <= h - FIT_MARGIN + 0.001)
+    assert.deepEqual(
+      board.boxes.map(({ y, ...card }) => card),
+      out.boxes.map(({ y, ...card }) => card),
+    )
+    for (const edge of board.edges) {
+      if (!edge.track) continue
+      const a = edge.points[0]
+      const turn = edge.points[1]
+      assert.ok(a && turn)
+      const row = board.rows.find((r) => a[1] >= r.y && a[1] < r.y + r.h)
+      assert.ok(row)
+      assert.ok(Math.abs(row.y + row.h - turn[1] - edge.track * board.trackSpacing) < 0.001)
+    }
+    return { board, view }
+  }
+  const short = height(240)
+  const tall = height(900)
+  assert.equal(short.board, out)
+  assert.ok(tall.board.height > out.height)
+  assert.equal(tall.board.trackSpacing * tall.view.k, out.routeTarget)
+  const partial = height(
+    Math.floor(((tall.board.height + out.height) * tall.view.k) / 2) + 2 * FIT_MARGIN + NAME_H,
+  )
+  assert.equal(partial.view.k, tall.view.k)
+  assert.ok(partial.board.height > out.height && partial.board.height < tall.board.height)
+})
+
+test("zooming from Fit keeps the same card or horizontal run under the pointer", () => {
+  const size = { w: 600, h: 900 }
+  const view = fitTo(out, null, size, measure)
+  assert.ok(view?.spread)
+  const board = layoutForView(out, view, size.w)
+  const anchors = (drawing: typeof board) => [
+    ...drawing.boxes.map((card) => card.y + card.h / 2),
+    ...drawing.edges.flatMap((e) => (e.track && e.points[1] ? [e.points[1][1]] : [])),
+  ]
+  for (const [i, y] of anchors(board).entries()) {
+    const py: number = view.y + y * view.k
+    const next = zoomAt(out, view, 1, 0, py)
+    const anchor = anchors(layoutForView(out, next, size.w))[i]
+    assert.ok(anchor !== undefined && Math.abs(next.y + anchor * next.k - py) < 0.001)
+  }
+})
+
+test("focused lanes make room for every card as it scrolls into view", () => {
+  const size = { w: 819, h: 843 }
+  const focused = fitTo(out, { column: 2 }, size, measure)
+  assert.ok(focused?.focus)
+  for (const { x } of out.columns) {
+    const view = { ...focused, x: gutter(focused.k) - x * focused.k }
+    const board = layoutForView(out, view, size.w)
+    for (const card of board.boxes) {
+      if (card.x + card.w <= x || card.x * view.k + view.x >= size.w) continue
+      const lane = board.rows.find((r) => card.y >= r.y && card.y < r.y + r.h)
+      assert.ok(lane && card.y + card.h <= lane.y + lane.h - LANE_PAD, card.name)
+    }
+  }
 })
 
 test("focusing a slice keeps full cards even when its fitted zoom normally hides fields", () => {

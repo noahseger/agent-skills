@@ -15,8 +15,8 @@ import {
   KIND,
   type Layout,
   type Spec,
-  source,
 } from "./layout.ts"
+import MappingSource from "./MappingSource.vue"
 import Messages from "./Messages.vue"
 import Name from "./Name.vue"
 import SidebarSection from "./SidebarSection.vue"
@@ -143,7 +143,7 @@ const groups = computed(() => {
           <td class="type">{{ f.type }}</td>
           <td class="hint">
             <span v-if="depth === 0 && full?.keys.includes(f.name)" class="kind" :class="box?.kind">KEY</span>
-            <template v-else-if="depth === 0 && mapping?.[f.name]">{{ source(mapping[f.name]!) }}</template>
+            <MappingSource v-else-if="depth === 0 && mapping?.[f.name]" :value="mapping[f.name]!" />
             <div v-if="f.description" class="said info">{{ f.description }}</div>
           </td>
         </tr>

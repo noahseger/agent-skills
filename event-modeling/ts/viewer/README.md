@@ -10,9 +10,10 @@ at first glance? Does it still feel inviting after following several connections
 | Reader's task | Design rule |
 | --- | --- |
 | Find my place | Keep chapter, slice and lane labels legible as the diagram changes detail. Zooming in should never shrink them. |
+| Find open decisions | Mark notes beside their subjects. Keep the model-wide list in navigation and reserve the breadcrumb for location. |
 | Trace a relationship | Use arrowheads for direction and dashes for queries and polling. Highlight the path on hover and keyboard focus. Keep neighboring names and fields readable for comparison. |
 | Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair color with names or symbols wherever space permits. |
-| Compare examples | Keep Given, When and Then in reading order. Give values more contrast than field names and keep short values beside their labels. Indent longer values when they need a separate line. |
+| Compare examples | Keep Given, When and Then in reading order. Start each field on a new line at the same left edge so readers can scan down the names. Give values more contrast than field names and keep short values beside their labels. Indent longer values when they need a separate line. |
 | Read in either theme | Follow the system appearance until the reader chooses a theme. Check contrast against the actual background, including muted and selected states. |
 
 ## Where to make a change
@@ -30,24 +31,49 @@ monospace for field names, identifiers, numbers and notation. The viewer receive
 formatted strings, so [`proseValue`](src/layout.ts) uses the field name and spelling
 as cues. This choice affects presentation only.
 
+In both inspector views, keep a mapping operator with its source. Prefer breaks
+before an argument list or a property so readers can recognize the view name
+and copy the identifier intact.
+
 The [text measurement code](src/measure.ts) reads the same font tokens that draw the
 SVG. The [layout rules](src/layout.ts) decide what fits. When a table has more columns
 than fit, measure the remaining count in the header font before allocating space to names.
 
 ## Selection and movement
 
+Give slice names the full navigation area on the first visit. Remember whether
+the reader leaves Legend open, including across viewport changes.
+
 Use a rule under each chapter title to show its extent. A slice selection outlines
-the column. An element selection emphasizes the card and its immediate connections.
+the column. Center a full slice name in the space between the outline and any
+badges on that heading. Notes below the heading leave its full width available.
+In Fit, keep short identifiers over their cards so readers can follow each column.
+An element selection emphasizes the card and its immediate connections.
 The inspector and canvas use the same card IDs so repeated names stay distinct.
 
 At actual size the diagram shows field rows at the size specified in the type scale.
 When zooming out, keep names at reading size while they fit, then use slice
 identifiers for orientation. Selecting a slice explicitly asks for all its content.
 
-Fit a slice in the space beside the pinned lane names. Keep full cards visible
-while stepping between slices, even when a tall slice needs a smaller scale.
+Fit keeps the whole model visible. When width limits the zoom, spend spare
+height on lane names and separating horizontal return paths. Aim for one
+pointer target (`--route-target`) between route centers. Reduce the extra
+spacing proportionally when height is tight. Preserve card sizes, columns and
+track order. Vertical runs still share the available width at each card.
+Stepping between slices in Fit keeps that overview until the reader presses
+F again. Zooming in removes the extra space around the pointer's anchor.
+
+When focusing a slice, reclaim empty space below visible cards and notes while
+preserving room for the arrows crossing each lane. Allow a neighboring card on
+each side when that still makes the slice larger. Restore space as offscreen
+cards approach. Keep full cards visible while stepping between slices, even
+when a tall slice needs a smaller scale.
 Only switch back to summaries when the reader zooms out past that framing or
 chooses an overview such as Fit. Keep header sizing independent of card detail.
+
+A visible line takes priority over nearby arrows’ invisible pointer targets.
+Limit each target to the spacing between routes at the current zoom so readers
+can trace either line of a parallel pair.
 
 Frame an element with its immediate neighbors and the bends in their arrows.
 Show them together when their full names fit. Otherwise prioritize the selected

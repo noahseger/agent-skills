@@ -106,8 +106,8 @@ npm run view -- examples/todo-app
 
 It opens the browser. Select a card for its notes and specifications. Follow a connection to
 see what it affects. Use Back to return to the previous selection and canvas position.
-Select the model name to return to the overview. The button beside the name opens
-the full description, checks and notes.
+Select the model name to return to the overview. Open **Notes & checks** in the
+chapter list for the full description, checks and notes.
 
 Select an element to see its direct connections when their names fit.
 If space is tight, the viewer keeps the selected card readable. Hover over a connection

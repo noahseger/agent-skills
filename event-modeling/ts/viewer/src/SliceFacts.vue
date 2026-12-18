@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
-import { type Column, type Layout, source } from "./layout.ts"
+import type { Column, Layout } from "./layout.ts"
+import MappingSource from "./MappingSource.vue"
 import Messages from "./Messages.vue"
 import Name from "./Name.vue"
 import SidebarSection from "./SidebarSection.vue"
@@ -16,7 +17,7 @@ const slice = computed(() => props.column.slice)
       <template v-for="(fields, event) in slice.mapping" :key="event">
         <template v-for="(src, field) in fields" :key="field">
           <dt><Name :name="String(event)" />.{{ field }}</dt>
-          <dd>{{ source(src) }}</dd>
+          <dd><MappingSource :value="src" /></dd>
         </template>
       </template>
     </dl>

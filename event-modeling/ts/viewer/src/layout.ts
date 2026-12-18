@@ -132,11 +132,14 @@ export const RELATION = {
 
 export interface Edge extends Link {
   relation: keyof typeof RELATION
+  /** The first horizontal run, numbered from the bottom of its source lane. */
+  track?: number
   /** The route, corner by corner. */
   points: Pt[]
 }
 
 export interface Row {
+  tracks?: number
   id: string
   label: string
   /** What the lane is: Actor, Admin, System for a machine of ours, External, or Stream. */
@@ -162,7 +165,7 @@ export interface Column {
   messages: Message[]
   mark?: Mark
   x: number
-  /** Cards set the heading's centre. A side rail widens only the enclosing slice. */
+  /** Width before the note rail. Compact identifiers stay over the cards. */
   cardsW: number
   w: number
 }
@@ -209,6 +212,9 @@ export interface Spec {
 }
 
 export interface Layout {
+  /** Desired pointer width in pixels and distance between horizontal runs in board units. */
+  routeTarget: number
+  trackSpacing: number
   width: number
   height: number
   /** Where the slice names go, under the chapter headings. */
@@ -858,7 +864,7 @@ function columnWidth(s: BoardSlice): number {
   return COL_W + (beside - 1) * (CARD_W + STACK_GAP)
 }
 
-export function layout(model: Board, measure: Measure): Layout {
+export function layout(model: Board, measure: Measure, routeTarget: number): Layout {
   // A `reads` entry is a name. Its fields come from where the view is drawn in full.
   const registry = new Map<string, Element>()
   const kinds = new Map<string, Kind>()
@@ -1516,8 +1522,12 @@ export function layout(model: Board, measure: Measure): Layout {
     }
     insertSpace(bottom, extra)
     row.h += extra
+    row.tracks = levels.length
     for (const [i, level] of levels.entries()) {
-      for (const { edge } of level) tracks.set(edge, row.y + row.h - (i + 1) * LINE_SPACING)
+      for (const { edge } of level) {
+        edge.track = i + 1
+        tracks.set(edge, row.y + row.h - edge.track * LINE_SPACING)
+      }
     }
   }
 
@@ -1598,6 +1608,8 @@ export function layout(model: Board, measure: Measure): Layout {
 
   const placed = new Set(columns.flatMap((c) => c.messages))
   return {
+    routeTarget,
+    trackSpacing: LINE_SPACING,
     width,
     height: y + LANE_PAD,
     nameY,
@@ -1941,11 +1953,10 @@ export type NoteBadge = Pick<Sticky, "subject" | "text" | "kind" | "x" | "y"> & 
 export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure: Measure) {
   const badges: NoteBadge[] = []
   const step = 2 * MARK_R + SUMMARY_PAD
-  const row = (notes: readonly Sticky[], left: number, y: number, width: number) => {
+  const row = (notes: readonly Sticky[], left: number, y: number, room: number) => {
     const first = notes[0]
     if (!first) return
     const x = left + MARK_R / scale
-    const room = width * scale
     if (notes.length * step - SUMMARY_PAD <= room) {
       for (const [i, { kind, subject, text }] of notes.entries()) {
         badges.push({ kind, subject, text, x: x + (i * step) / scale, y })
@@ -1981,13 +1992,22 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
   for (const col of layout.columns) {
     if (!col.notes?.[0]) continue
     const left = col.notes[0].x
-    if (col.slice.notes) row(col.notes.slice(0, col.slice.notes.length), left, header, NOTE_W)
-    for (const { y, notes } of rails.get(col.index) ?? []) row(notes, left, y, NOTE_W)
+    if (col.slice.notes) {
+      const { noteX, noteRoom } = headerBadges(col, scale)
+      if (noteX !== undefined)
+        row(
+          col.notes.slice(0, col.slice.notes.length),
+          col.x + col.w / 2 + noteX / scale,
+          header,
+          noteRoom,
+        )
+    }
+    for (const { y, notes } of rails.get(col.index) ?? []) row(notes, left, y, NOTE_W * scale)
   }
   const band = bottom - (nameHeight(scale) + CHAPTER_H + BAND_GAP) / scale
   for (const chapter of layout.chapters) {
     if (chapter.notes?.length)
-      row(chapter.notes, chapter.x, band - (SUMMARY_PAD + MARK_R) / scale, chapter.w)
+      row(chapter.notes, chapter.x, band - (SUMMARY_PAD + MARK_R) / scale, chapter.w * scale)
   }
   return badges
 }
@@ -2007,13 +2027,46 @@ export function zoomLevel(k: number) {
   return "detail"
 }
 
-/** Header coordinates are relative to the centre of the full slice outline. */
-export function sliceHeader(col: Column, scale: number, outlineRadius: number) {
+// In label coordinates, reserve the check first. Fit as many slice notes
+// as the rail allows before the check, keeping the badges inside the outline.
+function headerBadges(col: Column, scale: number) {
   const width = (col.w - 2 * SLICE_INSET) * scale
-  const textX = ((col.cardsW - col.w) * scale) / 2
+  const overview = zoomLevel(scale) === "overview"
+  const inset = overview ? SUMMARY_PAD / 2 : SUMMARY_PAD
+  const edge = Math.max(MARK_R, width / 2 - inset)
   const mark = col.mark && width >= 2 * MARK_R
-  const markX = Math.max(0, (col.w * scale) / 2 - PAD)
-  const room = (col.cardsW - 2 * SLICE_INSET) * scale - SUMMARY_PAD
+  const markX = edge - MARK_R
+  const end = mark ? markX - MARK_R - SUMMARY_PAD : edge
+  let noteX: number | undefined
+  const rail = col.slice.notes?.length && col.notes?.[0]
+  if (rail && end + width / 2 >= 2 * MARK_R) {
+    // At overview, use the right side of the rail to keep the ID over the cards.
+    const start = overview ? width / 2 - NOTE_W * scale : (rail.x - col.x - col.w / 2) * scale
+    noteX = Math.min(start, end - 2 * MARK_R)
+  }
+  const noteRoom = noteX === undefined ? 0 : Math.min(NOTE_W * scale, end - noteX)
+  return { width, mark, markX, noteX, noteRoom, overview, inset }
+}
+
+/** Full names label the available header. Compact IDs point to the cards below. */
+export function sliceHeader(
+  col: Column,
+  scale: number,
+  outlineRadius: number,
+  detail = zoomLevel(scale) === "detail",
+  idWidth = 0,
+) {
+  const { width, mark, markX, noteX, overview, inset } = headerBadges(col, scale)
+  const left = -width / 2 + (overview ? inset : Math.max(inset, PAD * scale))
+  const right = Math.min(
+    -left,
+    mark ? markX - MARK_R - inset : Infinity,
+    !detail && noteX !== undefined ? noteX - inset : Infinity,
+  )
+  // Only move an identifier off its card axis when a badge would cover it.
+  const cardX = ((col.cardsW - col.w) * scale) / 2
+  const room = Math.max(0, overview ? Math.min(right - left, 2 * (cardX - left)) : right - left)
+  const textX = overview ? Math.min(cardX, right - idWidth / 2) : (left + right) / 2
   return {
     width,
     // The label cancels canvas zoom. Its background still follows the slice outline.
@@ -2021,7 +2074,7 @@ export function sliceHeader(col: Column, scale: number, outlineRadius: number) {
     textX,
     mark,
     markX,
-    room: mark ? Math.min(room, 2 * (markX - textX - MARK_R - SUMMARY_PAD)) : room,
+    room,
   }
 }
 
@@ -2055,6 +2108,10 @@ export interface View {
   k: number
   /** A slice may need a smaller scale than usual to show its full height. */
   detailFrom?: number
+  /** Fraction of unused lane space reclaimed during a slice transition. */
+  focus?: number
+  /** Spare screen height allocated to lane labels and return paths in Fit. */
+  spread?: number
 }
 
 export function cardLevel({ k, detailFrom }: View) {
@@ -2070,10 +2127,14 @@ export function cameraMove(from: View, to: View, progress: number): View {
   if (progress >= 1) return to
   const t = 1 - (1 - progress) ** 3
   const k = from.k + (to.k - from.k) * t
+  const spread = (from.spread ?? 0) * (1 - t) + (to.spread ?? 0) * t
+  const focus = (from.focus ?? 0) * (1 - t) + (to.focus ?? 0) * t
   return {
     x: from.x + (to.x - from.x) * t,
     y: from.y + (to.y - from.y) * t,
     k,
+    ...(focus > 0 && { focus }),
+    ...(spread > 0 && { spread }),
     ...(cardLevel(from) === "detail" && cardLevel(to) === "detail" && { detailFrom: k }),
   }
 }
@@ -2098,13 +2159,152 @@ function readable(box: Box, k: number, measure: Measure) {
   return !title.at(-1)?.endsWith("…")
 }
 
-/** Centre the selection, leaving room on the left for pinned lane labels.
- * The whole board already includes them and starts at most at actual size. */
+// Translate cards, their notes and the ends of every route together. Only
+// allocated tracks can move independently of their source card.
+function project(layout: Layout, move: (y: number, track?: number) => number): Layout {
+  return {
+    ...layout,
+    height: move(layout.height),
+    rows: layout.rows.map((r) => ({ ...r, y: move(r.y), h: move(r.y + r.h) - move(r.y) })),
+    boxes: layout.boxes.map((b) => ({ ...b, y: move(b.y) })),
+    columns: layout.columns.map((c) =>
+      c.notes ? { ...c, notes: c.notes.map((n) => ({ ...n, y: move(n.y) })) } : c,
+    ),
+    edges: layout.edges.map((e) => ({
+      ...e,
+      points: e.points.map(
+        ([x, y], i): Pt => [x, move(y, i === 1 || i === 2 ? e.track : undefined)],
+      ),
+    })),
+  }
+}
+
+// Reserve room for a lane name and one pointer target per track. Scale all
+// additions together when the viewport cannot accommodate the full request.
+function laneSpace(layout: Layout, k: number, available: number) {
+  const target = layout.routeTarget / k
+  const gap = Math.max(0, target - LINE_SPACING)
+  let total = 0
+  const lanes = layout.rows.map((row) => {
+    const tracks = row.tracks ?? 0
+    const content = row.h - tracks * LINE_SPACING
+    const padding = Math.max(2 * gap, NAME_H / k - content)
+    const before = total
+    total += padding + tracks * gap
+    return { row, before, padding, after: total }
+  })
+  const height = Math.min(available, total * k)
+  const fraction = total ? height / (total * k) : 0
+  const move = (y: number, track?: number) => {
+    const lane = lanes.find(({ row }) => y >= row.y && y < row.y + row.h)
+    if (!lane) return y >= layout.height - LANE_PAD ? y + fraction * total : y
+    const { row, before, padding, after } = lane
+    const offset = track ? after - track * gap : before + (y === row.y ? 0 : padding / 2)
+    return y + fraction * offset
+  }
+  return { height, move, spacing: LINE_SPACING + fraction * gap }
+}
+
+/** Keep the card or track under the pointer as spare space shrinks on zoom-in. */
+export function zoomAt(layout: Layout, view: View, k: number, px: number, py: number): View {
+  const x = px - (px - view.x) * (k / view.k)
+  let at = (py - view.y) / view.k
+  if (view.spread) {
+    const before = laneSpace(layout, view.k, view.spread)
+    const after = laneSpace(layout, k, view.spread)
+    const lane = layout.rows.find(
+      (row) => at >= before.move(row.y) && at < before.move(row.y + row.h),
+    )
+    if (lane) {
+      const bottom = lane.y + lane.h
+      const depth = (before.move(bottom) - at) / before.spacing
+      if (lane.tracks && depth <= lane.tracks + 0.5) {
+        at = after.move(bottom) - depth * after.spacing
+      } else {
+        const top = lane.y + LANE_PAD
+        at += after.move(top) - before.move(top)
+      }
+    } else if (at >= before.move(layout.height - LANE_PAD)) {
+      at += after.move(layout.height) - before.move(layout.height)
+    }
+  }
+  return { ...view, x, y: py - at * k, k }
+}
+
+export function layoutForView(layout: Layout, view: View, width: number): Layout {
+  if (view.spread) {
+    const space = laneSpace(layout, view.k, view.spread)
+    if (space.height) {
+      layout = project(layout, space.move)
+      layout.trackSpacing = space.spacing
+    }
+  }
+  if (!view.focus || !width) return layout
+  // Reclaim empty strips in a focused slice. Restore space for an approaching
+  // card by one unit per unit of pan before it enters the window.
+  const left = (gutter(view.k) - view.x) / view.k
+  const right = (width - view.x) / view.k
+  const distance = (x: number, w: number) => Math.floor(Math.max(0, left - x - w, x - right))
+  const strips = layout.rows.map((row) => ({
+    top: row.y + LANE_PAD + SUMMARY_LINE,
+    bottom: row.y + row.h - LANE_PAD,
+  }))
+  const lane = (y: number) => strips[layout.rows.findIndex((r) => y >= r.y && y < r.y + r.h)]
+  const reserve = ({ x, y, h }: Pick<Rect, "x" | "y" | "h">, w: number) => {
+    const strip = lane(y)
+    if (strip) strip.top = Math.max(strip.top, y + h - distance(x, w))
+  }
+  for (const b of layout.boxes) reserve(b, b.w)
+  for (const col of layout.columns) for (const n of col.notes ?? []) reserve(n, NOTE_W)
+  for (const edge of layout.edges) {
+    for (const [[x, y], [end, next]] of runs(edge.points)) {
+      if (y !== next) continue
+      const strip = lane(y)
+      if (!strip) continue
+      const away = distance(Math.min(x, end), Math.abs(end - x))
+      strip.bottom = Math.min(strip.bottom, y - TURN_CLEARANCE + away)
+    }
+  }
+
+  const focus = view.focus
+  const lift = (y: number) =>
+    y - focus * strips.reduce((sum, s) => sum + Math.max(0, Math.min(y, s.bottom) - s.top), 0)
+  return project(layout, lift)
+}
+
+/** Fit measures the original board before distributing spare height. */
 export function fitTo(
   layout: Layout,
   scope: Scope | null,
   viewport: Viewport,
   measure: Measure,
+): View | undefined {
+  const normal = frame(layout, scope, viewport, measure)
+  if (!normal || !isSlice(scope) || boxOf(layout, scope)) return normal
+  const column = layout.columns[scope.column]
+  if (!column || !viewport.w || !viewport.h) return normal
+  // Start close and widen the window until every card it admits fits vertically.
+  // Each pass can only restore space, in whole board units.
+  const center = column.x + column.w / 2
+  let k = MAX_ZOOM
+  for (;;) {
+    const x = (viewport.w + gutter(k)) / 2 - k * center
+    const local = layoutForView(layout, { x, y: 0, k, focus: 1 }, viewport.w)
+    const next = frame(local, scope, viewport, measure, COL_W - PAD_X)
+    if (!next || next.k <= normal.k) return normal
+    if (next.k >= k) return { ...next, focus: 1 }
+    k = next.k
+  }
+}
+
+/** Centre the selection, leaving room on the left for pinned lane labels.
+ * The whole board already includes them and starts at most at actual size. */
+function frame(
+  layout: Layout,
+  scope: Scope | null,
+  viewport: Viewport,
+  measure: Measure,
+  neighbor = 0,
 ): View | undefined {
   const b = scope ? bounds(layout, scope) : { x: 0, y: 0, w: layout.width, h: layout.height }
   if (!b) return undefined
@@ -2115,7 +2315,7 @@ export function fitTo(
   // space to their right, even when the labels have stopped shrinking.
   const widthFit = (w: number) =>
     Math.min(width / (w + LABEL_W), Math.max(width / 2, width - gutter(0)) / Math.max(1, w))
-  const content = scope ? b.w : b.w - LABEL_W
+  const content = scope ? b.w + 2 * neighbor : b.w - LABEL_W
   const k = Math.min(scope ? MAX_ZOOM : 1, height / b.h, widthFit(content))
 
   const card = boxOf(layout, scope)
@@ -2150,11 +2350,14 @@ export function fitTo(
       : Math.min(k, Math.max(height / 2, height - header) / Math.max(1, drawing))
   const extra =
     zoomLevel(scale) === "detail" ? 0 : band + nameHeight(scale) - (band + NAME_H) * scale
+  const spare = height - extra - scale * b.h
+  const spread = !scope && spare > 0 && scale < 1 ? laneSpace(layout, scale, spare).height : 0
   const centered = (viewport.w + (scope ? gutter(scale) : 0)) / 2 - scale * (b.x + b.w / 2)
   const left = scope ? b.x : LABEL_W
   return {
     x: Math.max(centered, margin + gutter(scale) - scale * left),
-    y: (viewport.h + extra) / 2 - scale * (b.y + b.h / 2),
+    y: (viewport.h + extra - spread) / 2 - scale * (b.y + b.h / 2),
+    ...(spread > 0 && { spread }),
     k: scale,
     ...(isSlice(scope) && { detailFrom: scale }),
   }

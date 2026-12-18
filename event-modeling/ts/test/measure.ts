@@ -21,4 +21,4 @@ const CHAR: Record<Font, number> = {
 }
 
 export const measure: Measure = (text, font) => text.length * CHAR[font]
-export const layout = (board: Board) => laid(board, measure)
+export const layout = (board: Board) => laid(board, measure, 8)

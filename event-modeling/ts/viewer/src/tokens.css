@@ -57,6 +57,7 @@
   --s4: 16px;
   --s5: 20px;
   --s6: 24px;
+  --route-target: var(--s2);
   --panel-inset: var(--s3);
   --panel-gutter: var(--s5);
   --section-gap: var(--s4);

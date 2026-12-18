@@ -20,7 +20,9 @@ import {
   LABEL_W,
   LANE_FADE,
   type Layout,
+  LINE_SPACING,
   labelScales,
+  layoutForView,
   NAME_H,
   noteBadges,
   outside,
@@ -34,6 +36,7 @@ import {
   touches,
   usedLanes,
   type View,
+  zoomAt,
   zoomLevel,
 } from "./layout.ts"
 import Mark from "./Mark.vue"
@@ -176,18 +179,22 @@ function pan(dx: number, dy: number) {
   if (dx || dy) moveTo({ ...view.value, x: view.value.x + dx, y: view.value.y + dy })
 }
 
-function zoomAt(k: number, px: number, py: number) {
-  const ratio = k / view.value.k
-  moveTo({
-    ...view.value,
-    x: px - (px - view.value.x) * ratio,
-    y: py - (py - view.value.y) * ratio,
-    k,
-  })
+// Titles reflow as cards switch between overview, names and full detail.
+// Keep the same relative position inside the rendered card across that change.
+function zoomTo(k: number, px: number, py: number) {
+  const current = view.value
+  const x = (px - current.x) / current.k
+  const y = (py - current.y) / current.k
+  const boxes = drawing.value.boxes
+  const index = boxes.findIndex((b) => within(x, b) && y >= b.y && y < b.y + b.h)
+  moveTo(zoomAt(props.layout, current, k, px, py))
+  const before = boxes[index]
+  const after = drawing.value.boxes[index]
+  if (before && after) view.value.y = py - k * (after.y + ((y - before.y) / before.h) * after.h)
 }
 function zoom(factor?: number) {
   const box = el.value?.getBoundingClientRect()
-  if (box) zoomAt(factor ? scale(factor) : 1, box.width / 2, box.height / 2)
+  if (box) zoomTo(factor ? scale(factor) : 1, box.width / 2, box.height / 2)
 }
 function scale(factor: number) {
   // A large board may already fit below the usual zoom range.
@@ -261,7 +268,7 @@ function wheel(e: WheelEvent) {
     if (!box) return
     const px = e.clientX - box.left
     const py = e.clientY - box.top
-    zoomAt(scale(1 - e.deltaY * 0.01), px, py)
+    zoomTo(scale(1 - e.deltaY * 0.01), px, py)
   } else {
     pan(-e.deltaX, -e.deltaY)
   }
@@ -385,10 +392,9 @@ function cardClass(b: Box) {
   }
   return state
 }
+const board = computed(() => layoutForView(props.layout, view.value, viewport.value.w))
 const drawing = computed(() =>
-  cards.value === "names"
-    ? summaryDrawing(props.layout, scales.value.label, measure)
-    : props.layout,
+  cards.value === "names" ? summaryDrawing(board.value, scales.value.label, measure) : board.value,
 )
 // The SVG is clipped, so the browser cannot scroll an offscreen Tab stop
 // into view. Pan just far enough to clear the pinned labels and focus ring.
@@ -420,14 +426,21 @@ const visible = computed(() => {
 })
 const heads = computed(() =>
   props.layout.columns.map((col) => {
-    const header = sliceHeader(col, scales.value.label, outlineRadius)
     const id = ids.value.slices[col.index] ?? ""
+    const idWidth = measure(id, "slice")
+    const header = sliceHeader(
+      col,
+      scales.value.label,
+      outlineRadius,
+      cards.value === "detail",
+      idWidth,
+    )
     // A partial identifier could point at a different slice.
-    const compact = measure(id, "slice") <= header.room ? id : ""
+    const compact = idWidth <= header.room ? id : ""
     const selected = selectedColumn.value === col.index
     const text = level.value === "overview" ? compact : col.title
     const font: "title" | "slice" = selected && level.value !== "overview" ? "title" : "slice"
-    const center = (col.x + col.cardsW / 2) * scales.value.label
+    const center = (col.x + col.w / 2) * scales.value.label + header.textX
     const half = Math.min(header.room, measure(text, font)) / 2
     return { col, ...header, selected, font, text, left: center - half, right: center + half }
   }),
@@ -459,6 +472,7 @@ const bands = computed(() =>
 )
 
 /** A lane's name wraps in the label column as far as its lane is tall, its kind under it. */
+const divider = computed(() => (view.value.focus ? 0 : 1))
 const laneWidth = computed(() => gutter(scaleFactor.value) / scaleFactor.value)
 const laneRoom = computed(() => (laneWidth.value - 16) * scales.value.label - 8)
 const laneLines = (row: Row) => Math.max(1, Math.floor((row.h * scales.value.label - 45) / 15) + 1)
@@ -466,8 +480,8 @@ const drawnLines = (row: Row) =>
   fitLines(row.label, laneRoom.value, laneLines(row), (s) => measure(s, "lane")).length
 const notes = computed(() =>
   cards.value === "detail"
-    ? [...props.layout.chapters, ...props.layout.columns].flatMap((c) => c.notes ?? [])
-    : noteBadges(props.layout, drawing.value.boxes, scales.value.label, measure),
+    ? [...board.value.chapters, ...board.value.columns].flatMap((c) => c.notes ?? [])
+    : noteBadges(board.value, drawing.value.boxes, scales.value.label, measure),
 )
 // Lane names stay at the viewport's left edge, so every lane is named wherever the canvas is panned.
 const pin = computed(
@@ -518,12 +532,12 @@ defineExpose({
         </mask>
       </defs>
       <g class="world" :class="{ travelling }" :data-level="cards" :style="{ transform }">
-        <rect class="page" :x="0" :y="0" :width="layout.width" :height="layout.height" />
-        <g v-for="row in layout.rows" :key="row.id">
+        <rect class="page" :x="0" :y="0" :width="layout.width" :height="board.height" />
+        <g v-for="row in board.rows" :key="row.id">
           <rect class="lane" :class="row.kind" :x="0" :y="row.y" :width="layout.width" :height="row.h" />
           <line class="lane-line" :x1="0" :x2="layout.width" :y1="row.y" :y2="row.y" />
         </g>
-        <line class="lane-line" :x1="0" :x2="layout.width" :y1="layout.height" :y2="layout.height" />
+        <line class="lane-line" :x1="0" :x2="layout.width" :y1="board.height" :y2="board.height" />
 
         <g v-for="{ col, width, radius, room, text, font, textX, mark, markX, selected, left, right } in heads" :key="col.index">
           <g
@@ -560,7 +574,7 @@ defineExpose({
             :x="col.x + SLICE_INSET"
             :y="nameTop"
             :width="col.w - 2 * SLICE_INSET"
-            :height="layout.height - nameTop - 4"
+            :height="board.height - nameTop - 4"
             :rx="outlineRadius"
           />
         </g>
@@ -591,15 +605,26 @@ defineExpose({
           </g>
         </template>
 
+        <!-- Widen only the horizontal run. At crossings the closer target wins. -->
+        <g v-if="board.trackSpacing > LINE_SPACING"
+          :style="{ '--track-spacing': board.trackSpacing * scaleFactor + 'px' }" aria-hidden="true">
+          <template v-for="(edge, i) in drawing.edges" :key="i">
+            <path v-if="edge.track" class="track-target" :data-edge="i" :d="polyline(edge.points.slice(1, 3))" />
+          </template>
+        </g>
+        <!-- Keep the visible lines above every route's larger pointer target. -->
+        <g :style="{ '--track-spacing': LINE_SPACING * scaleFactor + 'px' }" aria-hidden="true">
+          <path v-for="(edge, i) in drawing.edges" :key="i" class="edge-target"
+            :data-edge="i" :d="polyline(edge.points)" />
+        </g>
         <path
           v-for="(edge, i) in drawing.edges"
           :key="i"
           class="edge"
+          :data-edge="i"
           :class="{ dashed: edge.dashed, ...edgeClass(i) }"
           :d="polyline(edge.points)"
         />
-        <path v-for="(edge, i) in drawing.edges" :key="'hit' + i" class="edge-target"
-          :data-edge="i" :d="polyline(edge.points)" aria-hidden="true" />
         <Card
           v-for="box in drawing.boxes"
           :key="box.id"
@@ -619,13 +644,14 @@ defineExpose({
         />
 
         <g
-          v-for="row in layout.rows"
+          v-for="row in board.rows"
           :key="row.id"
           class="lane-name"
           :class="[row.kind, { idle: used && !used.has(row.id) }]"
           :style="{ transform: pin }"
         >
-          <rect class="lane-backing" :x="0" :y="row.y + 1" :width="laneWidth + LANE_FADE" :height="row.h - 1" mask="url(#pin-mask)" />
+          <!-- Cover the divider too when offscreen cards can extend past a shortened lane. -->
+          <rect class="lane-backing" :x="0" :y="row.y + divider" :width="laneWidth + LANE_FADE" :height="row.h - divider" mask="url(#pin-mask)" />
           <title>{{ row.label }}</title>
           <Fit
             v-if="row.label && row.h * scales.label >= 14"
