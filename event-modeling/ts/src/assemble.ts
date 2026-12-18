@@ -438,7 +438,10 @@ function storyOf(
     ),
     ...unchaptered.map((column) => ({ column, rank: undefined, written: 0, at: first(column) })),
     ...loose.flatMap((column) =>
-      column.kind === "event" || column.kind === "command" || column.kind === "view"
+      column.kind === "event" ||
+      column.kind === "command" ||
+      column.kind === "view" ||
+      column.kind === "screen"
         ? [{ column, rank: undefined, written: 0, at: at(column) }]
         : [],
     ),
@@ -578,7 +581,8 @@ function checkFailed(at: Located, fail: Fail): void {
  * what is not a field says so itself.
  */
 function checkThrown(at: Located, fail: Fail): void {
-  for (const { decl, threw } of [...flows(at.slice), ...at.slice.reads]) {
+  const filled = at.slice.filled ? [at.slice.filled] : []
+  for (const { decl, threw } of [...flows(at.slice), ...at.slice.reads, ...filled]) {
     if (threw === undefined) continue
     const generated = threw.startsWith("m.generate()")
     fail(
@@ -645,7 +649,7 @@ const flows = (slice: SliceData): Flow[] => [
  */
 function checkGenerated({ slice, where }: Located, fail: Fail): void {
   const from = slice.trigger ?? slice.polls
-  for (const { decl, mapping } of flows(slice)) {
+  for (const { decl, mapping } of [...flows(slice), ...(slice.filled ? [slice.filled] : [])]) {
     const name = decl.name ?? ""
     for (const [field, s] of Object.entries(mapping)) {
       const target = `${where}  ${name}: ${field}`
@@ -898,13 +902,23 @@ function checkSpecs({ slice, where }: Located, fail: Fail): void {
   }
 }
 
-/** A screen is drawn in its actors' lanes. */
+/** A screen is drawn in its actors' lanes, and shows the views it lists. */
 function checkSeen(at: Located, fail: Fail): void {
   const { screen, actors, id } = at.slice
   if (screen && actors.length === 0)
     fail(
       warning({
         message: `${lead(screen.name, at)}: no one sees it. Add .actor() for who does.`,
+        element: screen.name ?? "",
+        slice: id ?? "",
+      }),
+    )
+  // A screen that lists its views says all it shows, so a state view on it is one of them.
+  const view = at.slice.view?.name ?? ""
+  if (screen && view && screen.views.length > 0 && !screen.views.includes(view))
+    fail(
+      error({
+        message: `${lead(screen.name, at)}: doesn't list ${view}. Add it: m.screen("${screen.name}", [${[...screen.views, view].map((v) => `d.${v}`).join(", ")}]).`,
         element: screen.name ?? "",
         slice: id ?? "",
       }),

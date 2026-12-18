@@ -1410,6 +1410,97 @@ test("slices on one screen draw it, titled with its name, in the actor's lane", 
   )
 })
 
+test("a screen draws a table for each view it lists, in every slice on it", () => {
+  fixture()
+  m.screen("Lock", [d.Table])
+  const json = assembled([create().screen(d.Lock), view().screen(d.Lock)])
+  const screens = layout(json).boxes.filter((b) => b.kind === "ui")
+  assert.deepEqual(
+    screens.map((b) => [b.name, b.button, b.tables?.map((t) => t.name)]),
+    [
+      ["Lock", "Create", ["Table"]],
+      ["Lock", undefined, ["Table"]],
+    ],
+  )
+})
+
+test("a state view on a screen that lists other views and not its own is an error", () => {
+  fixture()
+  m.view("Other", { id: t.string().key() })
+  m.screen("Lock", [d.Other])
+  create()
+  view().screen(d.Lock)
+  const json = assembleModules([{ default: m.model("x") }], { partial: true })
+  assert.deepEqual(
+    json.messages?.filter((m) => m.kind === "error"),
+    [
+      {
+        kind: "error",
+        message:
+          'Ch › Table  Lock: doesn\'t list Table. Add it: m.screen("Lock", [d.Other, d.Table]).',
+        element: "Lock",
+        slice: "table",
+      },
+    ],
+  )
+})
+
+test("a screen fills a command's fields from its views: the form asks the rest, and one filled whole is a button on each row", () => {
+  type Row = { Table: { id: unknown; name: unknown } }
+  const drawn = (fill: (c: Row) => object) => {
+    fixture()
+    m.screen("Lock", [d.Table])
+    const json = assembled([create().screen(d.Lock, fill), view().screen(d.Lock)])
+    const screen = layout(json).boxes.find((b) => b.kind === "ui")
+    return {
+      mapping: json.chapters[0]?.slices[0]?.mapping?.Create,
+      form: screen?.form,
+      button: screen?.button,
+      onRows: screen?.tables?.map((t) => t.button),
+    }
+  }
+  assert.deepEqual(
+    drawn((c) => ({ id: c.Table.id })),
+    {
+      mapping: { id: { from: "Table.id" } },
+      form: ["name"],
+      button: "Create",
+      onRows: [undefined],
+    },
+  )
+  assert.deepEqual(
+    drawn((c) => ({ id: c.Table.id, name: c.Table.name })),
+    {
+      mapping: { id: { from: "Table.id" }, name: { from: "Table.name" } },
+      form: [],
+      button: undefined,
+      onRows: ["Create"],
+    },
+  )
+  // The screen makes an id itself, as a client that mints one does: no one enters it.
+  assert.deepEqual(
+    drawn(() => ({ id: m.generate() })),
+    { mapping: { id: { generate: [] } }, form: ["name"], button: "Create", onRows: [undefined] },
+  )
+  assert.throws(
+    () => drawn(() => ({ id: "list-1" })),
+    /Create: id is computed in the mapping\. Set it to a source field, a t\.literal\(\), or m\.generate\(\)/,
+  )
+})
+
+test("a screen no slice names yet is drawn in a column of its own, with the views it lists", () => {
+  fixture()
+  m.screen("Home", [d.Table])
+  const json = assembled([create(), view()])
+  const out = layout(json)
+  const home = out.boxes.find((b) => b.kind === "ui" && b.name === "Home")
+  assert.deepEqual(
+    home?.tables?.map((t) => [t.name, t.fields]),
+    [["Table", ["id", "name"]]],
+  )
+  assert.equal(out.columns[home?.column ?? -1]?.label, "Home")
+})
+
 test("a screen no one sees is a warning, and one no slice names is storming, with nothing to do", () => {
   fixture()
   m.screen("Lock")

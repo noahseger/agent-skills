@@ -37,6 +37,8 @@ export interface BoardSlice {
   ui?: string
   /** The screen the actors see the slice on; several slices can share one. */
   screen?: string
+  /** The views its screen shows, each as an element, in the screen's order. */
+  views?: string[]
   external_event?: string
   /** The machine of ours that runs a translation, when not System. */
   runner?: string
@@ -87,6 +89,8 @@ export interface Board {
   notes: Record<string, Note[]>
   /** Per element, its fields as its schema types them. */
   fields?: Record<string, BoardField[]>
+  /** Per view, the context a reader asks it with, which every screen that shows it draws. */
+  queries?: Record<string, string[]>
   loose?: Loose[]
   /** The errors, then the warnings. */
   messages?: Message[]

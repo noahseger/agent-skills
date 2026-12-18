@@ -117,7 +117,8 @@ test("dark mode keeps light cards and dark ink from Fit through field detail", a
     const ratios = await page.locator(selector).evaluateAll(darkInkContrast)
     assert.ok(ratios.length && Math.min(...ratios) >= minimum, selector + " contrast " + Math.min(...ratios))
   }
-  await check(".card .title, .card .field, .input text, .table text", 4.5)
+  // A row's button is a control, light on the accent, as a form's button is.
+  await check(".card .title, .card .field, .input text, .table :not(.button) > text", 4.5)
   await check(".card .icon", 3)
   await page.keyboard.press("Tab")
   await page.locator(".card .link").first().focus()
@@ -339,7 +340,7 @@ test("on a phone the selected command has a full title and readable fields in th
   assert.ok(rect.x >= canvas.x && rect.x + rect.width <= canvas.x + canvas.width)
   assert.ok(rect.y >= canvas.y && rect.y + rect.height <= canvas.y + canvas.height)
   const fields = await page.locator(".detail td.name").allTextContents()
-  assert.ok(fields.includes("listId") && fields.includes("userId"))
+  assert.ok(fields.includes("name") && fields.includes("userId"))
 })
 
 test("a pan follows the pointer across the sidebar and ends without selecting a card", async (t) => {

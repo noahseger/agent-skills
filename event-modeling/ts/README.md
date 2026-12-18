@@ -182,28 +182,29 @@ below a chapter is in it.
 A state change slice: a user creates a list.
 
 ```ts
-m.command("CreateList", { userId: t.string(), listId: t.string(), name: t.string() })
+m.command("CreateList", { userId: t.string(), name: t.string() })
 m.event("ListCreated", { userId: t.string(), listId: t.string(), name: t.string() }).stream(d.Lists)
 
 const groceries = d.ListCreated({ userId: "u-1", listId: "list-1", name: "Groceries" })
 
 m.slice()
   .command(d.CreateList)
-  .event(d.ListCreated)
+  .event(d.ListCreated, () => ({ listId: m.generate() }))
   .actor(d.User)
   .service(d.TodoService)
   .spec("A user creates a list", {
-    when: d.CreateList({ userId: "u-1", listId: "list-1", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     then: groceries,
   })
   .spec("A second list with the same name is refused", {
     given: groceries,
-    when: d.CreateList({ userId: "u-1", listId: "list-2", name: "Groceries" }),
+    when: d.CreateList({ userId: "u-1", name: "Groceries" }),
     reject: "list name already exists",
   })
 ```
 
-Every field of `ListCreated` has a namesake in `CreateList`, so it flows on its own. Called with
+`userId` and `name` have a namesake in `CreateList`, so they flow on their own. The handler makes
+the list's id, which `m.generate()` says. Called with
 data, `d.ListCreated` is an example; `groceries` is one, reused below. Each `.spec()` is a
 [specification](#specifications): `then` is what the command records, or `reject` why the handler refuses it.
 
@@ -303,8 +304,7 @@ service TodoService {
 
 message CreateListRequest {
   string user_id = 1;
-  string list_id = 2;
-  string name = 3;
+  string name = 2;
 }
 
 message CreateListResponse {}
@@ -481,7 +481,31 @@ Commands and views stand in the Interaction lane between the actors and the stre
 To say which screen the actor is on, declare it once, `m.screen("LockScreen")`, and name
 it: `.screen(d.LockScreen)`. The card's title is then the screen's name, and several slices can
 share one. The slice's actors see its screen, so a slice with a screen and no actor is a warning, and the
-diagram draws neither its screen nor a screen no slice names.
+diagram does not draw its screen.
+
+A screen can list the views it shows: `m.screen("ListScreen", [d.ListItems])`. Its card then draws
+a table for each, under the view's name, in every slice on that screen, below the slice's own form.
+A view read with `.context()` is headed "Query", with an input for each context field above its
+table, on every screen that shows it.
+A screen no slice names yet is drawn in a column of its own, where you declare it, so you can lay
+out what an actor sees before any slice is written. It may be declared above its views.
+
+A command's `.screen()` takes a mapping that fills the command from those views; `c` holds each
+view the screen lists, by name:
+
+```ts
+m.slice()
+  .command(d.DeleteItem)
+  .event(d.ItemDeleted)
+  .actor(d.User)
+  .screen(d.ListScreen, (c) => ({ listId: c.ListItems.listId, itemId: c.ListItems.itemId }))
+```
+
+The actor enters every field the mapping leaves out, so the form draws an input for each. Nothing
+is filled by name: a field a view also has is still an input until the mapping sets it. A command
+filled whole from one view is sent from a row, and its button is drawn on each row of that table.
+A value the screen makes itself, such as an id the client mints, is `m.generate()`, and a constant
+is `t.literal()`; neither is an input.
 
 The command heads a slice's column, and the view a state view's. Pass a name,
 `m.slice("StartList")`, only when that heading would say the wrong thing. The service method
@@ -730,6 +754,8 @@ The compiler catches:
 | a step's command or event | Its mapping must set every field no step before it carries, or mark it `m.generate()`, unless the field is optional. The error names the fields. |
 | an automation's command | The handler sees only the command: from `.command()` on, what starts the automation and the rows queried before it no longer flow. |
 | `.query()` | The filter names columns of the view, each from a field before the step that fits it. |
+| `m.screen()` | Its list takes only views, each as `d.Name`. |
+| `.screen()` | A command's mapping reads only the views its screen lists, and sets only the command's fields, each from a column that fits it. A state view's takes none. |
 | a state view's event | The step refuses an external event, because we never store one. The error says to translate it first. |
 | what starts an automation or a translation | `.automation()` refuses an external event, and the error says to use `.translation()`; `.translation()` takes nothing else. |
 | `.key()` | Only a view's field takes it. On an event's or a command's field it is an error: `Only a view's column can be a key, not id. Remove .key().` |
@@ -758,6 +784,7 @@ source`, under the element's name.
 | A state view's event that lacks one of the view's key columns | Its step checks that its fields fit the view's, not that it carries the view's key columns. |
 | An event nothing consumes: no `.automation()`, no state view, no `given`; for an external event no slice produces, no `.translation()` | Whether anything uses a declaration is not a type. |
 | An event something consumes that no slice records; a view nothing reads or builds | Same. |
+| A state view on a screen that lists other views and not its own | The screen and the state view can be in different modules. |
 | A field with no value, in a model the compiler did not check | `em json` runs the model without `tsc`. |
 | Two slices claiming one service method; a slice without a service claims none | A union of literal types dedupes rather than counts. |
 | A chapter no slice joins, or a stream no event joins | Whether anything uses a value is not a type. |
@@ -782,18 +809,18 @@ Naming is yours: nothing checks the conventions above.
 |---|---|
 | a slice | a `Slice`, in story order, with `index` and an `id` no other slice has: its heading, lowercase and hyphenated, numbered from the second slice with that heading. A state change is `STATE_CHANGE`; an `.automation()` is `AUTOMATION`; a `.translation()` is `TRANSLATION`; a state view is `STATE_VIEW`, the spec's pattern of events in, view out, to the screen |
 | a chapter | the slice's `context`. A slice in no chapter has none |
-| an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view in a `STATE_VIEW` |
+| an element in no slice | a `Slice` of its own, titled with it, that holds only it: an event or a command in a `STATE_CHANGE`, a view or a screen in a `STATE_VIEW` |
 | a command, event, view | an `Element` of type `COMMAND`, `EVENT`, `READMODEL`, in each slice that uses it, with `fields` and `dependencies` along the slice's arrows |
 | a processor | an `AUTOMATION` element in `processors`, named after the slice. Its trigger points to it and it points to the command |
 | `.query()` | a `READMODEL` with a dependency pointing to the processor before `.command()` or to the command after it. A view queried at both steps has both dependencies |
-| a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are the command's, or a state view's `.context()` |
+| a screen | one `SCREEN` per slice with an actor: the screen's name, or the method's. Its fields are those of the command the actor enters, or a state view's `.context()` |
 | `.service()` | `service` and `apiEndpoint` on the command, or on the view a state view shows |
 | a stream | each event's `aggregate`, and the slice's `aggregates`: the streams it records into. A slice that records nothing names none |
 | an actor | the slice's `actors`. An admin carries the tag `admin`, a machine of ours `system`. An automation's, or a state view's no one sees, is the system actor that runs it |
 | fields | the element's `fields`: their JSON Schema, as [Fields](#fields) says, less `$schema`, a `pattern` beside a `format`, and an integer's safe-integer bounds. An event's also have `timestamp`, which it doesn't declare, marked `"implicit": true`; the viewer draws an implicit field only where a mapping reads it |
 | `.key()` | the element's `key` |
 | a list view | its `fields` are an array's JSON Schema, with the row's fields as its `items` |
-| a mapping | the slice's `mappings`, by the element of the step it is on, then by field: the source field's name, `= ` and a JSON value, or `generate(<inputs>)`. A field from a queried row, by name too, is `View(filter columns).column`, as `CartsWithProducts(productId).aggregateId`; of a view queried twice, the row before the step. A state view's are on its events, and set the view's columns |
+| a mapping | the slice's `mappings`, by the element of the step it is on, then by field: the source field's name, `= ` and a JSON value, or `generate(<inputs>)`. A field from a queried row, by name too, is `View(filter columns).column`, as `CartsWithProducts(productId).aggregateId`; of a view queried twice, the row before the step. A command field its screen fills is on the command, as `View.column`, such as `ListItems.itemId`. A state view's are on its events, and set the view's columns |
 | a note | a `comments` entry on its element, or on its slice: `description` is the text, `kind` is `critical`, `question` or `info`. The viewer reads another tool's element `description`, and a comment with no `kind`, as info |
 | a specification | a `Specification`: `given`, `when` and `then` steps, each an example in `examples`. A `reject` is a `SPEC_ERROR` step titled with the reason. A string in `then` is a `SPEC_DESCRIPTION` step titled with it. A state view's context values are a `SPEC_COMMAND` step titled with its screen, the one a reader asks from, as an actor sends a command from one. One that says nothing happens has no `when` and no `then` steps |
 
@@ -807,6 +834,7 @@ schema has, as follows; a model you write by hand can do the same, and the viewe
 | what an event of ours keeps from the external event a call gets back | the external event pointing at it |
 | outcomes that are alternatives | no field: a command's outbound events are what it can record, and each specification's `then` says which it did |
 | what a slice queries | the view pointing at the command; one pointing at the processor is the view the automation polls |
+| the views a screen lists | each view pointing at the screen, by the `id` it has in the slice that builds it; the slice holds only its own view |
 
 The top level holds only `slices`, so the rest travels beside the JSON, only to the viewer: the
 model's name and description; the chapters, with their notes, and the streams, in the order

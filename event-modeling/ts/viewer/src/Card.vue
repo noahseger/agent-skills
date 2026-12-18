@@ -6,6 +6,7 @@ import Icon from "./Icon.vue"
 import {
   type Box,
   BUTTON_H,
+  CAPTION_H,
   cardHeader,
   FIRST_CARD_LABEL,
   face,
@@ -19,6 +20,7 @@ import {
   MIN_NAME_WIDTH,
   NOTE_GAP,
   PAD,
+  ROW_BUTTON_W,
   TABLE_PAD,
   type zoomLevel,
 } from "./layout.ts"
@@ -70,33 +72,54 @@ const keyW = measure("KEY", "tag") + 10
         <rect :width="box.w - 2 * PAD" :height="BUTTON_H - 8" />
         <Fit text-anchor="middle" :text="words(box.button ?? '')" :room="box.w - 36" font="button" :x="(box.w - 2 * PAD) / 2" :y="14" />
       </g>
-      <g v-if="at.table !== undefined" class="table" :transform="`translate(${PAD} ${at.table})`">
-        <rect class="head" :width="box.w - 2 * PAD" :height="16" />
-        <Fit
-          v-for="col in box.tableColumns ?? []"
-          :key="col.name"
-          class="col"
-          :text="col.name"
-          :room="col.w - TABLE_PAD"
-          font="table"
-          :x="col.x + TABLE_PAD / 2"
-          :y="11"
-        />
-        <template v-for="r in box.tableRows ?? 2" :key="r">
-          <line :x1="0" :x2="box.w - 2 * PAD" :y1="16 + r * 14" :y2="16 + r * 14" />
-          <rect
-            v-for="col in box.tableColumns ?? []"
+      <g v-for="(table, k) in box.tables ?? []" :key="table.name" class="table" :transform="`translate(${PAD} ${at.tables[k]?.top})`">
+        <Fit class="caption" :text="`${table.inputs.length > 0 ? 'Query ' : ''}${words(table.name)}`" :room="box.w - 2 * PAD" font="table" :x="0" :y="9" />
+        <g v-for="(input, n) in table.inputs" :key="input" class="input" :transform="`translate(0 ${CAPTION_H + n * INPUT_H})`">
+          <rect :width="box.w - 2 * PAD" :height="INPUT_H - 5" />
+          <Fit :text="input" :room="box.w - 38" font="input" :x="7" :y="12" />
+        </g>
+        <g :transform="`translate(0 ${CAPTION_H + table.inputs.length * INPUT_H})`">
+          <rect class="head" :width="box.w - 2 * PAD" :height="16" />
+          <Fit
+            v-for="col in table.columns"
             :key="col.name"
-            class="cell"
+            class="col"
+            :text="col.name"
+            :room="col.w - TABLE_PAD"
+            font="table"
             :x="col.x + TABLE_PAD / 2"
-            :y="16 + (r - 1) * 14 + 5"
-            :width="Math.max(8, col.w - TABLE_PAD - 2)"
-            height="4"
+            :y="11"
           />
-        </template>
-        <text v-if="box.tableMore" class="more" text-anchor="end" :x="box.w - 2 * PAD - TABLE_PAD / 2" :y="11">
-          +{{ box.tableMore }}
-        </text>
+          <template v-for="r in table.rows ?? 2" :key="r">
+            <line :x1="0" :x2="box.w - 2 * PAD" :y1="16 + r * 14" :y2="16 + r * 14" />
+            <rect
+              v-for="col in table.columns"
+              :key="col.name"
+              class="cell"
+              :x="col.x + TABLE_PAD / 2"
+              :y="16 + (r - 1) * 14 + 5"
+              :width="Math.max(8, col.w - TABLE_PAD - 2)"
+              height="4"
+            />
+            <g
+              v-if="table.button !== undefined"
+              class="button row"
+              :transform="`translate(${box.w - 2 * PAD - ROW_BUTTON_W + 2} ${16 + (r - 1) * 14 + 1.5})`"
+            >
+              <rect :width="ROW_BUTTON_W - 2" height="12" />
+              <Fit text-anchor="middle" :text="words(table.button)" :room="ROW_BUTTON_W - 8" font="table" :x="(ROW_BUTTON_W - 2) / 2" :y="9" />
+            </g>
+          </template>
+          <text
+            v-if="table.more"
+            class="more"
+            text-anchor="end"
+            :x="box.w - 2 * PAD - TABLE_PAD / 2 - (table.button === undefined ? 0 : ROW_BUTTON_W)"
+            :y="11"
+          >
+            +{{ table.more }}
+          </text>
+        </g>
       </g>
 
       <template v-for="f in at.fields" :key="f.y">

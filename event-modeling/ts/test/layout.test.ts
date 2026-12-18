@@ -493,14 +493,28 @@ test("an unobstructed view-to-screen connection stays straight", () => {
 
 test("a screen is a wireframe of its command or its view", () => {
   const create = out.boxes.find((b) => b.kind === "ui" && b.name === "CreateList")
-  assert.deepEqual(create?.form, ["userId", "listId", "name"])
+  assert.deepEqual(create?.form, ["userId", "name"])
   assert.equal(create?.button, "CreateList")
-  assert.equal(create?.table, undefined)
+  assert.equal(create?.tables, undefined)
   const list = out.boxes.find((b) => b.kind === "ui" && b.name === "ListTodoLists")
-  assert.deepEqual(list?.form, ["userId"])
-  assert.deepEqual(list?.table, ["userId", "listId", "name", "itemCount", "status"])
+  assert.deepEqual(list?.form, [])
+  const [table] = list?.tables ?? []
+  assert.deepEqual(
+    [table?.name, table?.inputs, table?.fields],
+    ["TodoList", ["userId"], ["userId", "listId", "name", "itemCount", "status"]],
+  )
   assert.equal(list?.button, undefined)
-  assert.ok(list?.tableColumns && list.tableColumns.length < 5 && list.tableMore)
+  assert.ok(table && table.columns.length < 5 && table.more)
+})
+
+test("a view's context is asked under its name on every screen that shows it", () => {
+  const screens = out.boxes.filter((b) => b.kind === "ui" && b.name === "ListScreen")
+  assert.ok(screens.length > 1)
+  for (const screen of screens)
+    assert.deepEqual(
+      screen.tables?.map((t) => [t.name, t.inputs]),
+      [["ListItems", ["listId"]]],
+    )
 })
 
 test("a screen's table shows one row for a view with no key column, and two for any other", () => {
@@ -525,8 +539,8 @@ test("a screen's table shows one row for a view with no key column, and two for 
   })
   const ui = (board: ReturnType<typeof layout>, name: string) =>
     board.boxes.find((b) => b.kind === "ui" && b.name === name)
-  assert.equal(ui(revenue, "Revenue")?.tableRows, 1)
-  assert.equal(ui(out, "ListTodoLists")?.tableRows, undefined)
+  assert.equal(ui(revenue, "Revenue")?.tables?.[0]?.rows, 1)
+  assert.equal(ui(out, "ListTodoLists")?.tables?.[0]?.rows, undefined)
 })
 
 test("a table shows the columns that fit and counts the rest", () => {
@@ -807,7 +821,10 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           compact,
           form: ["name"],
           button: "Add",
-          table: ["id", "name"],
+          tables: [
+            { name: "A", inputs: ["id"], fields: ["id", "name"], columns: [], more: 0 },
+            { name: "B", inputs: [], fields: ["id"], columns: [], more: 0 },
+          ],
         }
         const at = face(box)
         const header = cardHeader({ title, w: CARD_W, h: at.h }, 1)
@@ -816,7 +833,7 @@ test("every line a card draws stands inside it, top to bottom, compact and full,
           titleEnd,
           ...at.inputs.map((i) => i.y + 17),
           ...(at.button === undefined ? [] : [at.button + 20]),
-          ...(at.table === undefined ? [] : [at.table + 44]),
+          ...at.tables.flatMap((t) => [t.top + 9, ...t.inputs.map((i) => i.y + 17), t.table + 44]),
           ...at.fields.map((f) => f.y + TEXT_DROP),
         ]
         const where = `${kind}${compact ? " compact" : ""}, ${title.length} title lines`
