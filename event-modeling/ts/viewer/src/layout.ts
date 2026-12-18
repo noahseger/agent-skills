@@ -589,6 +589,9 @@ export function face(
 
 type Rect = Pick<Box, "x" | "y" | "w" | "h">
 
+// Event routing follows the source card, whether its lane belongs to us or another system.
+const isEvent = (box: Box) => box.kind === "event" || box.kind === "external"
+
 /** A route's straight runs, each as its two ends. */
 const runs = (points: readonly Pt[]): [Pt, Pt][] =>
   points.slice(1).map((q, i) => [points[i] as Pt, q])
@@ -1505,6 +1508,12 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
   })
   const channel = (e: Edge, via: number, side?: number): Pt[] => {
     const [a, b] = ends(e)
+    // Within a slice the upward route uses the left margin, leaving the
+    // right margin clear for the call that produced an external event.
+    if (side !== undefined && a.column === b.column) {
+      const path = around(a, b, cards())
+      return path.map(([x, y], i): Pt => [x, i < 2 ? via : y])
+    }
     const sx = a.x + a.w / 2 + fanFrom(e)
     const tx = b.x + b.w / 2 + fanTo(e)
     const start: Pt[] =
@@ -1529,33 +1538,33 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
   const tracks = new Map<Edge, number>()
   for (const row of rows) {
     const bottom = row.y + row.h
-    const stream = row.kind === "stream"
     const spans = returns.flatMap((edge) => {
       const [a, b] = ends(edge)
       if (a.y < row.y || a.y >= bottom) return []
       const left = Math.min(a.x, b.x)
       const right = Math.max(a.x + a.w, b.x + b.w)
-      const distance = stream ? Math.abs(a.x + a.w / 2 - (b.x + b.w / 2)) : right - left
-      const approach = stream && edge.relation === "project" ? Math.sign(a.column - b.column) : 0
-      return [{ edge, left, right, source: a.x, distance, approach }]
+      const event = isEvent(a)
+      const distance = event ? Math.abs(a.x + a.w / 2 - (b.x + b.w / 2)) : right - left
+      const approach = event && edge.relation === "project" ? Math.sign(a.column - b.column) : 0
+      return [{ edge, left, right, source: event ? a.x : 0, distance, approach, event }]
     })
     if (!spans.length) continue
 
     // Events appear in model order from left to right. Give the first event
     // the deepest free tracks, nesting shorter runs inside its longest one.
-    spans.sort((a, b) => (stream ? a.source - b.source : 0) || b.distance - a.distance)
+    spans.sort((a, b) => a.source - b.source || b.distance - a.distance)
 
     // Work from the nearest target out. A farther arrow can pass below the
     // nearer one on the same side, but must drop below an intervening event.
-    if (stream) {
+    if (spans.some((span) => span.event)) {
       const groups = new Map<string, Edge[]>()
       const obstacles = cards()
       for (const [i, { edge }] of [...spans.entries()].reverse()) {
         const [a, b] = ends(edge)
-        if (a.kind !== "event" || a.column === b.column || b.y + b.h >= a.y) continue
-        const side = a.x < b.x ? a.x + a.w : a.x
+        if (!isEvent(a) || b.y + b.h >= a.y) continue
+        const side = a.column < b.column ? a.x + a.w : a.x
         // A note becomes a badge at the center of the right edge in Fit.
-        if (a.x < b.x && a.notes?.length) continue
+        if (side !== a.x && a.notes?.length) continue
         const key = `${a.id}:${side}`
         const group = [...(groups.get(key) ?? []), edge]
         // Grow within the space already reserved for this card. Overflow
@@ -1567,7 +1576,7 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
           return { e, offset, path: channel(e, a.y + height / 2 + offset * LINE_SPACING, side) }
         })
         const turn = paths.at(-1)?.path[1]
-        if (!turn || Math.abs(turn[0] - side) < TURN_CLEARANCE) continue
+        if (!turn || Math.abs(turn[0] - side) < DETOUR) continue
         if (
           spans.slice(i + 1).some((other) => {
             if (group.includes(other.edge)) return false
@@ -1606,11 +1615,11 @@ export function layout(model: Board, measure: Measure, routeTarget: number): Lay
       if (index < 0) index = levels.push([]) - 1
       levels[index]?.push(span)
 
-      // Only clear the cards and notes this run passes. Outside streams,
-      // keep the full band free for branches from commands to their events.
+      // Event routes clear only the obstacles they pass. Keep the full
+      // interaction band free for branches from commands to their events.
       const track = bottom - (index + 1) * LINE_SPACING
       for (const card of obstacles) {
-        if (stream && !shared(span.left, span.right, card.x, card.x + card.w)) continue
+        if (span.event && !shared(span.left, span.right, card.x, card.x + card.w)) continue
         extra = Math.max(extra, card.y + card.h + TURN_CLEARANCE - track)
       }
     }
@@ -1930,7 +1939,7 @@ function scoped(layout: Layout, scope: Scope) {
   const extra: { y: number; h: number }[] = [...streams]
   if ("column" in scope) {
     const start = automationStart(layout, cards)
-    if (start?.kind === "event" && start.column !== scope.column) cards.push(start)
+    if (start && isEvent(start) && start.column !== scope.column) cards.push(start)
   } else {
     extra.push(
       { y: layout.nameY - CHAPTER_H - BAND_GAP, h: CHAPTER_H },
@@ -2081,10 +2090,11 @@ export function summaryDrawing(layout: Layout, scale: number, measure: Measure) 
   // Hidden fields no longer obstruct the horizontal runs. Move the tracks
   // together to preserve both the order of turns and the pointer targets.
   for (const row of layout.rows) {
-    if (row.kind !== "stream" || !row.tracks) continue
+    if (!row.tracks) continue
     const inside = (b: Box | undefined) =>
       b && b.y + b.h / 2 >= row.y && b.y + b.h / 2 < row.y + row.h
     const cards = boxes.filter(inside)
+    if (!cards.some(isEvent)) continue
     const routes = edges.filter((e) => e.track && inside(byId.get(e.from)))
     let lift = Infinity
     for (const edge of routes) {

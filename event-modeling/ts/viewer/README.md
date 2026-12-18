@@ -68,7 +68,9 @@ At actual size the diagram shows field rows at the size specified in the type sc
 When zooming out, keep names at reading size while they fit, then use slice
 identifiers for orientation. Selecting a slice explicitly asks for all its content.
 
-When an event has a clear path, leave from the side facing its destination.
+Apply the same routing rules to events in streams and in external systems.
+For a clear path to another slice, leave from the side facing the destination.
+Within a slice, take the left margin upward so a call can come down the right.
 Turn the nearest route upward first. Keep the same exits through zoom changes.
 Drop below other events, notes or competing paths when a side exit would
 obscure them. When fields disappear, shorten the drop to clear the visible cards.

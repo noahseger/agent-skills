@@ -1333,7 +1333,22 @@ test("a translation gets an automation of ours between the external event and th
   const command = out.boxes.find((b) => b.column === column.index && b.kind === "command")
   assert.ok(external && gear && command)
   assert.equal(rowOf(gear)?.id, "actor:system")
-  assert.ok(out.edges.some((e) => e.from === external.id && e.to === gear.id))
+  const from = external.id
+  const to = gear.id
+  for (const drawing of [out, summaryDrawing(out, 0.43, measure)]) {
+    const source = drawing.boxes.find((b) => b.id === from)
+    const target = drawing.boxes.find((b) => b.id === to)
+    const trigger = drawing.edges.find((e) => e.from === from && e.to === to)
+    assert.ok(source && target && trigger)
+    const [start, turn, rise, tip] = trigger.points
+    assert.ok(start && turn && rise && tip)
+    assert.deepEqual(start, [source.x, source.y + source.h / 2])
+    assert.deepEqual(tip, [target.x, target.y + target.h / 2])
+    assert.ok(turn[0] < source.x && turn[1] === start[1])
+    assert.ok(rise[0] === turn[0] && rise[1] === tip[1])
+    assert.equal(trigger.track, undefined)
+    assert.ok(!blocked(trigger.points, drawing.boxes, [], []))
+  }
   assert.ok(out.edges.some((e) => e.from === gear.id && e.to === command.id))
   assert.ok(!out.edges.some((e) => e.from === external.id && e.to === command.id))
 })
@@ -1407,7 +1422,12 @@ test("a call's external event is drawn in the system's lane, and a later trigger
   )
   assert.ok(called.edges.some((e) => e.from === command.id && e.to === first.id))
   assert.deepEqual(later, [])
-  assert.ok(called.edges.some((e) => e.from === first.id && e.to === gear.id))
+  const trigger = called.edges.find((e) => e.from === first.id && e.to === gear.id)
+  assert.ok(trigger)
+  const frame = bounds(called, { column: gear.column })
+  assert.ok(frame && frame.y + frame.h >= first.y + first.h)
+  assert.deepEqual(trigger.points[0], [first.x + first.w, first.y + first.h / 2])
+  assert.equal(trigger.track, undefined)
   const translation = called.boxes.filter((box) => box.column === 1)
   assert.deepEqual(
     sliceRows(called, translation).map(({ box }) => box.kind),
@@ -1453,7 +1473,10 @@ test("a call reads command, external event, the event of ours that keeps its ans
   assert.ok(command && kept && logged && answered)
   const edge = (from: string, to: string) => out.edges.find((e) => e.from === from && e.to === to)
   assert.equal(edge(command.id, kept.id), undefined, "the answer reaches it through the call")
-  assert.ok(edge(answered.id, kept.id))
+  const answer = edge(answered.id, kept.id)
+  assert.ok(answer)
+  assert.deepEqual(answer.points[0], [answered.x, answered.y + answered.h / 2])
+  assert.ok(!blocked(answer.points, out.boxes, [], []))
   assert.ok(edge(command.id, logged.id), "an event that keeps no answer is the command's own")
   const call = edge(command.id, answered.id)
   assert.ok(call?.points?.every(([x]) => x >= kept.x + kept.w))
