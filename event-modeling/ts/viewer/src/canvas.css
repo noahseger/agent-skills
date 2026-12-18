@@ -79,12 +79,6 @@
 .edge.dashed { stroke-dasharray: 4 4; }
 .edge.dim { stroke-width: 1; marker-end: url(#arrow-dim); }
 .edge.lit { stroke-width: 2; marker-end: url(#arrow-lit); }
-.card.dim:is(.ui, .external) {
-  --text: var(--muted);
-  --fill: var(--inset);
-  --stroke: var(--border);
-}
-
 
 .shape, .paper {
   fill: var(--fill);

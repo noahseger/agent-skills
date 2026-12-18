@@ -21,14 +21,18 @@
   color-scheme: light dark;
   --bg: light-dark(#f6f7fa, #101217);
   --panel: light-dark(#ffffff, #191c23);
-  --inset: light-dark(#eef1f6, #252933);
+  --inset-light: #eef1f6;
+  --inset: light-dark(var(--inset-light), #252933);
   --line: light-dark(#dce1ea, #333845);
-  --border: light-dark(#b3bdcd, #525d70);
+  --border-light: #b3bdcd;
+  --border: light-dark(var(--border-light), #525d70);
   --wire: light-dark(#77849f, #8593ab);
   --wire-muted: light-dark(#7b889f, #667286);
   --ink: light-dark(#1b2234, #edf0f8);
-  --muted: light-dark(#56637a, #acb7cb);
-  --accent: light-dark(#5146cc, #b4acff);
+  --muted-light: #56637a;
+  --muted: light-dark(var(--muted-light), #acb7cb);
+  --accent-light: #5146cc;
+  --accent: light-dark(var(--accent-light), #b4acff);
   --accent-fill: light-dark(#ebeaff, #34305b);
   --accent-ink: light-dark(#4138ad, #d5d1ff);
   --inverse: light-dark(#ffffff, #101217);
@@ -92,56 +96,77 @@
 }
 
 /* Define a kind once. SVG, swatches, tags, names and examples consume these roles. */
-.ui {
-  --fill: var(--panel);
+.ui { --surface: var(--panel); --tint: var(--ink); }
+.external { --surface: var(--inset); --tint: var(--muted); }
+.ui, .external {
+  --fill: var(--surface);
+  --text: var(--tint);
   --stroke: var(--wire);
-  --text: var(--ink);
+  --face: light-dark(var(--surface), #e9edf4);
+  --print: light-dark(var(--tint), #3a4861);
+  --outline: var(--wire);
+  --overview: color-mix(in srgb, var(--stroke) 38%, var(--fill));
 }
-/* Keep the hue recognizable on paper, in small symbols, and at Fit scale. */
-.command {
-  --face: light-dark(#baddff, #204580);
-  --symbol: light-dark(#1547bf, #93daff);
-  --print: #0b3266;
-  --overview: #83c4ff;
-}
-.event {
-  --face: light-dark(#ffd4a6, #653224);
-  --symbol: light-dark(#a73506, #ffb368);
-  --print: #602409;
-  --overview: #ffb667;
-}
-.readModel {
-  --face: light-dark(#a7edd4, #044f46);
-  --symbol: light-dark(#005945, #80ffca);
-  --print: #094333;
-  --overview: #7ddbb1;
-}
-.automation {
-  --face: light-dark(#ffc1d7, #77204f);
-  --symbol: light-dark(#a70048, #ffaccd);
-  --print: #651038;
-  --overview: #ff9abf;
-}
-
-/* The canvas and legend share a surface. Reserve saturated ink for the element name in examples. */
-:is(.command, .event, .readModel, .automation) {
-  --text: var(--symbol);
-  --fill: color-mix(in srgb, var(--symbol) 11%, var(--panel));
-  --stroke: color-mix(in srgb, var(--symbol) 40%, var(--panel));
-}
-:is(.card, .swatch):is(.command, .event, .readModel, .automation) {
-  --fill: var(--face);
-  --stroke: color-mix(in srgb, var(--symbol) 48%, var(--face));
-  --text: light-dark(var(--print), color-mix(in srgb, var(--symbol) 15%, var(--ink)));
-  --field: light-dark(var(--print), color-mix(in srgb, var(--symbol) 25%, var(--ink)));
-}
-.hcard:is(.command, .event, .readModel, .automation) {
-  --fill: color-mix(in srgb, var(--symbol) 5%, var(--panel));
-}
-.external, .info, .kind.slice, .kind.model, .kind.service {
+.info, .kind.slice, .kind.model, .kind.service {
   --fill: var(--inset);
   --stroke: var(--wire);
   --text: var(--muted);
+}
+
+/* The face carries the type on the canvas. The tint carries it on panel backgrounds. */
+.command {
+  --face: light-dark(#baddff, #bcd6fe);
+  --tint: light-dark(#1547bf, #93daff);
+  --print: light-dark(#0b3266, #214987);
+  --overview: #83c4ff;
+}
+.event {
+  --face: light-dark(#ffd4a6, #ffb778);
+  --tint: light-dark(#a73506, #ffb368);
+  --print: light-dark(#602409, #773408);
+  --overview: #ffb667;
+}
+.readModel {
+  --face: light-dark(#a7edd4, #d3f1a2);
+  --tint: light-dark(#005945, #c6ec8f);
+  --print: light-dark(#094333, #345611);
+  --overview: #7ddbb1;
+}
+.automation {
+  --face: light-dark(#ffc1d7, #edb3f6);
+  --tint: light-dark(#a70048, #edb3f6);
+  --print: light-dark(#651038, #702475);
+  --overview: #ff9abf;
+}
+
+:is(.command, .event, .readModel, .automation) {
+  --symbol: var(--tint);
+  --text: var(--tint);
+  --fill: color-mix(in srgb, var(--tint) 11%, var(--panel));
+  --stroke: color-mix(in srgb, var(--tint) 40%, var(--panel));
+  --outline: color-mix(in srgb, var(--tint) 48%, var(--face));
+}
+/* Dark ink on light cards keeps the model distinct from the surrounding workspace. */
+.card:not(.dim), .swatch {
+  --fill: var(--face);
+  --text: light-dark(var(--print), #192333);
+  --symbol: light-dark(var(--tint), var(--print));
+  --overview-fill: light-dark(var(--overview), var(--face));
+  --stroke: light-dark(var(--outline), color-mix(in srgb, var(--print) 68%, var(--face)));
+}
+
+/* The wireframe's controls sit on the light card even in dark mode. */
+.card.ui:not(.dim) {
+  --inset: light-dark(var(--inset-light), #fff);
+  --muted: light-dark(var(--muted-light), #45536a);
+  --border: light-dark(var(--border-light), #919caf);
+}
+.card:not(.dim) :is(.button, .link) {
+  --accent: var(--accent-light);
+  --inverse: #fff;
+}
+.hcard:is(.command, .event, .readModel, .automation) {
+  --fill: color-mix(in srgb, var(--symbol) 5%, var(--panel));
 }
 .error, .critical {
   --fill: light-dark(#ffebec, #461f2b);
@@ -165,10 +190,12 @@
   --stroke: color-mix(in srgb, var(--symbol) 36%, var(--panel));
   --text: color-mix(in srgb, var(--symbol) 40%, var(--ink));
   --field: color-mix(in srgb, var(--ink) 80%, var(--muted));
-  --overview: color-mix(in srgb, var(--symbol) 49%, var(--panel));
+  --overview-fill: color-mix(in srgb, var(--symbol) 49%, var(--panel));
 }
 
-/* Tiny cards need a stronger tint. Keep the key in step with the canvas. */
-[data-level="overview"] :is(.card, .swatch) {
-  --overview-fill: var(--overview, color-mix(in srgb, var(--stroke) 38%, var(--fill)));
+.card.dim:is(.ui, .external) {
+  --text: var(--muted);
+  --fill: var(--inset);
+  --stroke: var(--border);
+  --overview-fill: var(--overview);
 }

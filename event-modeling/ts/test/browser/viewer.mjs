@@ -8,7 +8,7 @@ import { chromium } from "playwright-core"
 import { load } from "../../src/assemble.ts"
 import { exportHtml } from "../../src/export.ts"
 import { toFeed } from "../../src/spec.ts"
-import { ICON_SIZE, MARK_R } from "../../viewer/src/layout.ts"
+import { ICON_SIZE, KIND, MARK_R } from "../../viewer/src/layout.ts"
 
 const dir = mkdtempSync(join(tmpdir(), "em-viewer-"))
 const file = join(dir, "todo.html")
@@ -75,29 +75,62 @@ test("slice focus keeps both ends of the route vivid and matches the legend", as
   }
 })
 
+// Keep the order directional. A light-on-dark inversion could otherwise pass the same ratio.
+function darkInkContrast(elements) {
+  const ctx = document.createElement("canvas").getContext("2d")
+  const luminance = (color) => {
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (value) => {
+      const c = value / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  return elements.map((el) => {
+    const style = getComputedStyle(el)
+    const card = el.closest(".card")
+    const bg = card
+      ? getComputedStyle(card.querySelector(".shape")).fill
+      : getComputedStyle(el.ownerSVGElement).backgroundColor
+    const ink = el.matches("rect") ? style.stroke : el.matches(".icon") ? style.color : style.fill
+    return (luminance(bg) + 0.05) / (luminance(ink) + 0.05)
+  })
+}
+
+test("dark mode keeps light cards and dark ink from Fit through field detail", async (t) => {
+  const page = await open(t, 1152, 720, "")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.keyboard.press("l")
+  await page.locator('.legend[data-level="overview"]').waitFor()
+  const palette = () => page.evaluate((kinds) => kinds.map((kind) => {
+    const shape = document.querySelector(".card." + kind + " .shape")
+    const icon = getComputedStyle(document.querySelector(".swatch." + kind + " .icon"))
+    return { fill: getComputedStyle(shape).fill, swatch: icon.backgroundColor, symbol: icon.color }
+  }), Object.keys(KIND))
+  const fit = await palette()
+  for (const { fill, swatch } of fit) assert.equal(fill, swatch)
+  await page.keyboard.press("0")
+  await page.locator('.world[data-level="detail"]').waitFor()
+  assert.deepEqual(await palette(), fit)
+  const check = async (selector, minimum) => {
+    const ratios = await page.locator(selector).evaluateAll(darkInkContrast)
+    assert.ok(ratios.length && Math.min(...ratios) >= minimum, selector + " contrast " + Math.min(...ratios))
+  }
+  await check(".card .title, .card .field, .input text, .table text", 4.5)
+  await check(".card .icon", 3)
+  await page.keyboard.press("Tab")
+  await page.locator(".card .link").first().focus()
+  await check(".card .link:focus-visible rect", 3)
+})
+
 test("filled legend symbols remain distinct from their swatches in Fit", async (t) => {
   const page = await open(t, 1152, 720, "", chess)
   await page.keyboard.press("l")
   await page.locator('.legend[data-level="overview"]').waitFor()
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme })
-    const ratios = await page.locator(".swatch path[fill]").evaluateAll((paths) => {
-      const ctx = document.createElement("canvas").getContext("2d")
-      const luminance = (color) => {
-        ctx.fillStyle = color
-        ctx.fillRect(0, 0, 1, 1)
-        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (value) => {
-          const c = value / 255
-          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-        })
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      return paths.map((path) => {
-        const ink = luminance(getComputedStyle(path).fill)
-        const bg = luminance(getComputedStyle(path.ownerSVGElement).backgroundColor)
-        return (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05)
-      })
-    })
+    const ratios = await page.locator(".swatch path[fill]").evaluateAll(darkInkContrast)
     assert.ok(ratios.length > 0 && Math.min(...ratios) >= 3, `${colorScheme} contrast: ${ratios}`)
   }
 })

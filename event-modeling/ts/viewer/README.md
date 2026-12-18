@@ -12,7 +12,7 @@ at first glance? Does it still feel inviting after following several connections
 | Find my place | Keep chapter, slice and lane labels legible as the diagram changes detail. Zooming in should never shrink them. |
 | Find open decisions | Open the same subject from a canvas note and from Notes & checks. A badge combining notes on several cards opens their shared slice. Keep questions distinct from validation warnings in both shape and color. Show one question mark on Notes & checks when the model contains any question notes, even if their subjects are offscreen. Reserve the breadcrumb for location. |
 | Trace a relationship | Use arrowheads for direction and dashes for queries and polling. Highlight the path on hover and keyboard focus. Keep both endpoints in color and quiet the surrounding cards without hiding their fields. |
-| Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair flat color with filled symbols. Reserve violet for interaction. Test orange against the dark canvas, where a low-lightness orange can read as brown. |
+| Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair flat color with filled symbols. Reserve violet for interaction. Keep the same light card colors from Fit to field detail on a dark canvas. |
 | Scan related elements | Show inputs before the step that uses them and results afterward. Start with the trigger before queried views. Include direct inputs from other slices once and stop there. Keep relationship descriptions available to assistive technology. |
 | Locate a service | Keep service names off canvas cards. Show the Service pill and full method last in Elements for the slice and its command or view. Resolve references at the declaration. Reserve chevrons for links. |
 | Recognize a shortcut | Underline the initial when it is the shortcut. Keep keycaps inside the guide, where readers compare key combinations. |
@@ -27,8 +27,13 @@ share the same arrow styles so a query stays recognizable in both places.
 
 Use the standard icon box for panel markers. Match the visible circle of the
 event icon. On the canvas, compact markers leave room for slice identifiers.
-Use the same glyphs at both sizes. In Fit, pair bright legend swatches with
-dark symbols in both themes so the shapes remain legible without color.
+Use the same glyphs at both sizes. Match the legend to the undimmed cards.
+
+In dark mode, dark text on light cards separates the model from the workspace.
+Use the darker interaction color for controls inside those cards and the lighter
+one for routes on the canvas. Keep neighboring cards and the inspector subdued
+so the active path stands out. In light mode, strengthen the tints of tiny cards
+to keep them visible on the pale canvas.
 
 Cabin sets the interface and model names. Space Mono sets fields and identifiers.
 The viewer serves the Latin webfonts locally and loads them before measuring the
