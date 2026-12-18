@@ -16,16 +16,8 @@ m.stream("Items")
 m.stream("Lists")
 
 // A user creates a named list.
-m.command("CreateList", {
-  userId: t.string(),
-  listId: t.string(),
-  name: t.string(),
-})
-m.event("ListCreated", {
-  listId: t.string(),
-  userId: t.string(),
-  name: t.string(),
-})
+m.command("CreateList", { userId: t.string(), listId: t.string(), name: t.string() })
+m.event("ListCreated", { listId: t.string(), userId: t.string(), name: t.string() })
   .note("Names are unique per user.")
   .stream(d.Lists)
 
@@ -49,11 +41,9 @@ m.command("CompleteItem", {
   listId: t.string(),
   itemId: t.string(),
 })
-m.event("ItemCompleted", {
-  userId: t.string(),
-  listId: t.string(),
-  itemId: t.string(),
-}).stream(d.Items)
+m.event("ItemCompleted", { userId: t.string(), listId: t.string(), itemId: t.string() }).stream(
+  d.Items,
+)
 
 // A user removes an item from a list.
 m.command("DeleteItem", { listId: t.string(), itemId: t.string() })
@@ -63,17 +53,8 @@ m.event("ItemDeleted", { listId: t.string(), itemId: t.string() }).stream(d.Item
 m.command("DeleteList", { userId: t.string(), listId: t.string() })
 m.event("ListDeleted", { userId: t.string(), listId: t.string() }).stream(d.Lists)
 
-const groceries = d.ListCreated({
-  listId: "list-1",
-  userId: "u-1",
-  name: "Groceries",
-})
-const milk = d.ItemAdded({
-  userId: "u-1",
-  listId: "list-1",
-  itemId: "item-1",
-  title: "Milk",
-})
+const groceries = d.ListCreated({ listId: "list-1", userId: "u-1", name: "Groceries" })
+const milk = d.ItemAdded({ userId: "u-1", listId: "list-1", itemId: "item-1", title: "Milk" })
 
 m.chapter("ListManagement", 1)
 
@@ -100,36 +81,16 @@ m.slice()
   .service(d.TodoService)
   .spec("User adds an item to a list", {
     given: groceries,
-    when: d.AddItem({
-      userId: "u-1",
-      listId: "list-1",
-      itemId: "item-1",
-      text: "Milk",
-    }),
+    when: d.AddItem({ userId: "u-1", listId: "list-1", itemId: "item-1", text: "Milk" }),
     then: milk,
   })
   .spec("Adding a fourth item is rejected", {
     given: [
       milk,
-      d.ItemAdded({
-        userId: "u-1",
-        listId: "list-1",
-        itemId: "item-2",
-        title: "Eggs",
-      }),
-      d.ItemAdded({
-        userId: "u-1",
-        listId: "list-1",
-        itemId: "item-3",
-        title: "Bread",
-      }),
+      d.ItemAdded({ userId: "u-1", listId: "list-1", itemId: "item-2", title: "Eggs" }),
+      d.ItemAdded({ userId: "u-1", listId: "list-1", itemId: "item-3", title: "Bread" }),
     ],
-    when: d.AddItem({
-      userId: "u-1",
-      listId: "list-1",
-      itemId: "item-4",
-      text: "Butter",
-    }),
+    when: d.AddItem({ userId: "u-1", listId: "list-1", itemId: "item-4", text: "Butter" }),
     reject: "maximum 3 items per list",
   })
 
@@ -142,11 +103,7 @@ m.slice()
   .spec("User completes an item", {
     given: milk,
     when: d.CompleteItem({ userId: "u-1", listId: "list-1", itemId: "item-1" }),
-    then: d.ItemCompleted({
-      userId: "u-1",
-      listId: "list-1",
-      itemId: "item-1",
-    }),
+    then: d.ItemCompleted({ userId: "u-1", listId: "list-1", itemId: "item-1" }),
   })
 
 m.slice()

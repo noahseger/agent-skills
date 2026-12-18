@@ -599,8 +599,8 @@ the rows the slice queries after it. So the handler reads the one row its comman
 automation slice. Name it for what it does.
 
 Select the processor to see what triggers it, which views it queries and which command it issues.
-Follow the command to see which views it queries and which events it records. A view lists both
-processors and commands under **Queried by**.
+Follow the command to see which views it queries and which events it records. Select a view to find
+the processors and commands that query it under **Elements**.
 
 Each specification shows the field values for **Given**, **When** and **Then** together.
 An example with no `when` and `then: []` covers
