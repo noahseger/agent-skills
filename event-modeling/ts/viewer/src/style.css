@@ -238,9 +238,9 @@ kbd {
   min-height: var(--s5);
 }
 .legend span::first-letter { text-transform: uppercase; }
-.legend .badge { justify-self: center; }
+.legend svg { justify-self: center; }
 /* Match the clear space between the smaller badges in their rows. */
-.legend .swatch + .swatch { margin-top: var(--s2); }
+.legend .swatch + div { margin-top: var(--s2); }
 .keys {
   display: grid;
   grid-template-columns: max-content 1fr;

@@ -124,6 +124,19 @@ test("dark mode keeps light cards and dark ink from Fit through field detail", a
   await check(".card .link:focus-visible rect", 3)
 })
 
+test("Elements pairs the solid data flow arrow with the model's dashed read arrow", async (t) => {
+  const page = await open(t, 1440, 900, "")
+  await page.keyboard.press("l")
+  const legend = page.getByRole("region", { name: "Legend" })
+  const elements = legend.locator("section").filter({ hasText: "Elements" })
+  await elements.waitFor()
+  assert.deepEqual(await legend.locator("h3").allTextContents(), ["Elements", "Checks", "Notes"])
+  const arrows = elements.locator("div:has(.edge)")
+  assert.deepEqual(await arrows.allInnerTexts(), ["Data flow direction", "Query"])
+  assert.equal(await arrows.first().locator(".edge:not(.dashed)").count(), 1)
+  assert.equal(await arrows.last().locator(".edge.dashed").count(), 1)
+})
+
 test("filled legend symbols remain distinct from their swatches in Fit", async (t) => {
   const page = await open(t, 1152, 720, "", chess)
   await page.keyboard.press("l")

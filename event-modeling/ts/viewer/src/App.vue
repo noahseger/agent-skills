@@ -346,7 +346,7 @@ onUnmounted(() => {
             </ShortcutButton>
           </div>
           <div v-if="guides.legend || guides.shortcuts" ref="guideArea" class="guides">
-            <Legend v-if="guides.legend" id="legend" role="region" aria-label="Legend" :layout="drawn" :data-level="canvas?.level" :highlighted-read="canvas?.highlightedRead ?? false" />
+            <Legend v-if="guides.legend" id="legend" role="region" aria-label="Legend" :layout="drawn" :data-level="canvas?.level" :highlighted-edges="canvas?.highlightedEdges" />
             <section v-if="guides.shortcuts" id="shortcuts" class="keys panel" aria-label="Shortcuts">
               <dl aria-label="Navigation">
                 <dt><kbd aria-label="Left arrow"><Icon name="left" /></kbd><kbd aria-label="Right arrow"><Icon name="right" /></kbd></dt><dd>Move between slices</dd>

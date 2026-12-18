@@ -387,9 +387,6 @@ function edgeClass(i: number) {
   if (!lit.value) return { dim: outsideChapter.value.has(i), lit: false }
   return { lit: lit.value.edges.has(i), dim: !lit.value.edges.has(i) }
 }
-const highlightedRead = computed(() =>
-  props.layout.edges.some((edge, i) => edge.dashed && edgeClass(i).lit),
-)
 
 // The card and every incoming arrow must agree on the width of the painted outline.
 const stroke = {
@@ -536,7 +533,7 @@ defineExpose({
   toggleFit,
   zoom,
   level,
-  highlightedRead,
+  highlightedEdges: computed(() => lit.value?.edges),
   percent: computed(() => Math.floor((view.value.k + Number.EPSILON) * 100)),
 })
 </script>
