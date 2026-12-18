@@ -111,7 +111,7 @@
   --outline: var(--wire);
   --overview: color-mix(in srgb, var(--stroke) 38%, var(--fill));
 }
-.info, .kind.slice, .kind.model, .kind.service {
+.info, .kind.slice, .kind.chapter, .kind.model, .kind.service {
   --fill: var(--inset);
   --stroke: var(--wire);
   --text: var(--muted);

@@ -25,6 +25,7 @@ import {
   labelScales,
   layoutForView,
   NAME_H,
+  type NoteTarget,
   noteBadges,
   outside,
   polyline,
@@ -53,7 +54,7 @@ const props = defineProps<{
   connection: string | null
 }>()
 const emit = defineEmits<{
-  selectNote: [to: Scope]
+  selectNote: [note: NoteTarget]
   selectCard: [box: Box]
   selectSlice: [column: number]
   selectChapter: [chapter: number]
@@ -606,7 +607,7 @@ defineExpose({
           />
         </g>
 
-        <Sticky v-for="(note, i) in notes" :key="i" :sticky="note" :scale="scales.label" @open="emit('selectNote', note.to)" />
+        <Sticky v-for="(note, i) in notes" :key="i" :sticky="note" :scale="scales.label" @open="emit('selectNote', note)" />
 
         <template v-for="(band, i) in bands" :key="i">
           <g

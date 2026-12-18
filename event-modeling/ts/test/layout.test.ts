@@ -50,12 +50,12 @@ import {
   MARK_R,
   MAX_ZOOM,
   MIN_NAME_WIDTH,
-  modelNotes,
   NAME_H,
   NOTE_GAP,
   NOTE_W,
   nameHeight,
   nextMark,
+  nextNote,
   noteBadges,
   outside,
   PAD,
@@ -1767,7 +1767,7 @@ test("a chapter's bounds take in all its slices and the notes above its band", (
   }
 })
 
-test("Notes & checks includes questions on a slice before it has any cards", () => {
+test("note navigation includes draft slices without cards", () => {
   const draft = structuredClone(model)
   const chapter = draft.chapters[0]
   assert.ok(chapter)
@@ -1780,14 +1780,34 @@ test("Notes & checks includes questions on a slice before it has any cards", () 
     tests: [],
     notes: [{ kind: "question", text }],
   })
-  const found = modelNotes(layout(draft)).filter((n) => n.text === text)
-  assert.deepEqual(
-    found.map((n) => n.to),
-    [{ column }],
-  )
+  assert.deepEqual(nextNote(layout(draft), { column }, undefined, 1), { to: { column }, index: 0 })
 })
 
-test("model notes link to their chapter, slice or original card exactly once", () => {
+test("stepping through notes on an unannotated model does nothing", () => {
+  const empty = layout({ ...model, notes: {} })
+  assert.equal(nextNote(empty, null, undefined, 1), undefined)
+  assert.equal(nextNote(empty, { column: 0 }, undefined, -1), undefined)
+})
+
+test("a screen shared by two actors is one note stop in both directions", () => {
+  const shared = structuredClone(model)
+  const slice = shared.chapters[0]?.slices[0]
+  assert.ok(slice)
+  slice.actors = [slice.actor, "guest"]
+  slice.screen = "ListForm"
+  shared.notes.ListForm = [{ kind: "question", text: "Who may submit?" }]
+  const board = layout(shared)
+  const first = nextNote(board, null, undefined, 1)
+  assert.ok(first)
+  assert.equal(hashOf(first.to), "#c0/ui/ListForm")
+  for (const delta of [1, -1] as const) {
+    const other = nextNote(board, first.to, first.index, delta)
+    assert.ok(other)
+    assert.equal(hashOf(other.to), "#c0/event/ListCreated")
+  }
+})
+
+test("notes follow chapters, slices and original cards once in either direction", () => {
   const noted = layout({
     ...model,
     notes: {
@@ -1805,14 +1825,23 @@ test("model notes link to their chapter, slice or original card exactly once", (
   })
   const additions = noted.columns.filter((c) => c.label === "AddItem")
   assert.equal(additions.length, 2)
-  assert.deepEqual(
-    modelNotes(noted).map(({ text, to }) => [text, hashOf(to)]),
-    [
-      ...additions.map((col) => ["Limit required", `#c${col.index}`]),
-      ["How many items?", `#c${additions[0]?.index}/event/ItemAdded`],
-      ["Chapter context", "#ch0"],
-    ],
-  )
+  const order = [
+    "#ch0",
+    `#c${additions[0]?.index}`,
+    `#c${additions[0]?.index}/event/ItemAdded`,
+    `#c${additions[1]?.index}`,
+  ]
+  for (const delta of [1, -1] as const) {
+    const expected = delta > 0 ? order : order.toReversed()
+    let stop = nextNote(noted, null, undefined, delta)
+    for (const hash of [...expected, expected[0]]) {
+      assert.ok(stop)
+      assert.equal(hashOf(stop.to), hash)
+      stop = nextNote(noted, stop.to, stop.index, delta)
+    }
+  }
+  assert.equal(hashOf(nextNote(noted, { column: 0 }, undefined, 1)?.to ?? null), order[1])
+  assert.equal(hashOf(nextNote(noted, { column: 0 }, undefined, -1)?.to ?? null), order[0])
 })
 
 test("a slice's navigation row shows the kind of its most serious note", () => {

@@ -174,7 +174,7 @@ test("guide controls underline the shortcut once and still toggle independently"
   assert.equal(await page.locator(".reference-controls [aria-expanded=true]").count(), 2)
 })
 
-test("canvas notes open the same owner as Notes & checks in Fit and detail", async (t) => {
+test("canvas notes open their owner in Fit and detail", async (t) => {
   for (const [hash, key] of [["", null], ["#c0", "Enter"], ["#c0", "Space"]]) {
     const page = await open(t, 1440, 900, hash)
     const note = page.locator('.sticky[aria-label*="Names are unique per user"]')
@@ -199,15 +199,7 @@ test("specifications trace the local card and distinguish a screen from its comm
   assert.equal(await screen.locator(".hcard.command.mark").count(), 0)
 })
 
-test("informational notes leave Notes & checks unmarked", async (t) => {
-  const page = await open(t, 1152, 720, "")
-  const notes = page.getByRole("button", { name: /Notes & checks/ })
-  assert.equal(await notes.locator(".badge").count(), 0)
-  await notes.click()
-  assert.match(await page.locator(".detail").innerText(), /Names are unique per user/)
-})
-
-test("Notes & checks flags questions once alongside model warnings", async (t) => {
+test("N and Shift+N step through individual notes in model order and wrap", async (t) => {
   const model = JSON.parse(readFileSync("test/todo-app.json", "utf8"))
   const question = "Can a list have two owners?"
   model.slices[0].comments = [
@@ -218,6 +210,7 @@ test("Notes & checks flags questions once alongside model warnings", async (t) =
     name: "Todo",
     description: "A shared shopping list",
     model,
+    chapters: [{ name: "ListManagement", comments: [{ kind: "info", description: "Chapter context" }] }],
     warnings: [{ element: "Lists", message: "Lists: Missing stream description." }],
   }
   const html = join(dir, "notes.html")
@@ -225,25 +218,59 @@ test("Notes & checks flags questions once alongside model warnings", async (t) =
   const page = await open(t, 1152, 720, "", html)
   assert.equal(await page.locator(".crumbs .badge").count(), 0)
   assert.equal(await page.locator(".nav .slice .question").count(), 1)
-  const notes = page.getByRole("button", { name: /Notes & checks/ })
-  assert.equal(await notes.locator(".warning").count(), 1)
-  const questionMark = notes.getByRole("img", { name: "Question" })
-  assert.equal(await questionMark.count(), 1)
-  assert.equal((await questionMark.boundingBox()).width, ICON_SIZE)
   const compact = page.locator(".world .sticky .badge.question").first()
   assert.equal((await compact.boundingBox()).width, 2 * MARK_R)
-  await notes.press("Enter")
+  const step = async (key, hash, text) => {
+    await page.keyboard.press(key)
+    assert.equal(new URL(page.url()).hash, hash)
+    assert.equal(await page.locator(".annotation:focus").innerText(), text)
+  }
+  await step("n", "#ch0", "Chapter context")
+  assert.equal(await page.getByRole("button", { name: /Notes & checks/ }).count(), 0)
+  assert.equal((await page.locator(".nav .slice .question").boundingBox()).width, ICON_SIZE)
+  await step("n", "#c0", question)
+  await step("n", "#c0", "Can ownership change?")
+  await step("n", "#c0/event/ListCreated", "Names are unique per user.")
+  await step("n", "#ch0", "Chapter context")
+  await step("Shift+n", "#c0/event/ListCreated", "Names are unique per user.")
+  await step("Shift+n", "#c0", "Can ownership change?")
+  await step("Shift+n", "#c0", question)
+  await page.keyboard.press("w")
   assert.equal(new URL(page.url()).hash, "#model")
   assert.match(await page.locator(".detail").innerText(), /Missing stream description/)
-  assert.ok((await page.locator(".detail").innerText()).includes(question))
+  assert.equal(await page.locator(".annotation").count(), 0)
   await page.getByRole("button", { name: "Todo", exact: true }).click()
-  assert.equal(new URL(page.url()).hash, "")
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole("button", { name: "Chapters", exact: true }).click()
-  await notes.click()
-  assert.equal(new URL(page.url()).hash, "#model")
+  await step("Shift+n", "#c0/event/ListCreated", "Names are unique per user.")
   assert.equal(await page.locator(".nav").isVisible(), false)
-  assert.ok((await page.locator(".detail").innerText()).includes(question))
+  await page.keyboard.press("s")
+  assert.match(await page.locator("#shortcuts").innerText(), /Next\/previous note/)
+})
+
+test("stepping from a canvas note keeps each note visible below the sticky header", async (t) => {
+  const model = JSON.parse(readFileSync("test/todo-app.json", "utf8"))
+  const notes = Array.from({ length: 12 }, (_, i) => ({ kind: "info", description: `List rule ${i + 1}.` }))
+  for (const event of model.slices.flatMap((slice) => slice.events)) {
+    if (event.title === "ListCreated") event.comments = notes
+  }
+  const html = join(dir, "many-notes.html")
+  writeFileSync(html, exportHtml("viewer/dist", JSON.stringify({ name: "Todo", model })))
+  const page = await open(t, 1440, 900, "#c0", html)
+  await page.locator('.sticky[aria-label*="List rule 2."]').click({ timeout: 3000 })
+  const active = page.locator(".annotation:focus")
+  assert.equal(await active.innerText(), "List rule 2.")
+  await page.setViewportSize({ width: 390, height: 667 })
+  await page.emulateMedia({ colorScheme: "light" })
+  for (const [key, sequence] of [["n", notes.slice(2)], ["Shift+n", notes.slice(0, -1).reverse()]]) {
+    for (const note of sequence) {
+      await page.keyboard.press(key)
+      assert.equal(await active.innerText(), note.description)
+      const rect = await active.boundingBox()
+      const header = await page.locator(".detail header").boundingBox()
+      assert.ok(rect.y >= header.y + header.height && rect.y + rect.height <= 667, note.description)
+    }
+  }
 })
 
 test("Legend starts closed and remembers the reader's choice", async (t) => {

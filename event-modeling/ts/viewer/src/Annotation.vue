@@ -6,7 +6,7 @@ defineProps<{ note: Note }>()
 </script>
 
 <template>
-  <p class="annotation said" :class="note.kind">
+  <p class="annotation said" tabindex="-1" :class="note.kind">
     <Mark :mark="note.kind" />
     <span><slot />{{ note.text }}</span>
   </p>

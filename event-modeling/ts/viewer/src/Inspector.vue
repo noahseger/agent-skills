@@ -5,7 +5,7 @@ import Icon from "./Icon.vue"
 import { inspectorLabel, type Kind } from "./layout.ts"
 
 const props = defineProps<{
-  kind: Kind | "slice" | "model"
+  kind: Kind | "slice" | "chapter" | "model"
   sliceType?: SliceType | undefined
   subject?: string | number
 }>()

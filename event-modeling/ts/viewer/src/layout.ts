@@ -65,10 +65,13 @@ const PATTERN: Record<SliceType, string> = {
 }
 
 /** Keep an element's role distinct from the pattern of its enclosing slice. */
-export function inspectorLabel(kind: Kind | "slice" | "model", sliceType?: SliceType): string {
+export function inspectorLabel(
+  kind: Kind | "slice" | "chapter" | "model",
+  sliceType?: SliceType,
+): string {
   if (kind === "slice")
     return sliceType && Object.hasOwn(PATTERN, sliceType) ? PATTERN[sliceType] : "slice"
-  return kind === "model" ? kind : KIND[kind]
+  return kind === "model" || kind === "chapter" ? kind : KIND[kind]
 }
 
 export interface Box {
@@ -177,9 +180,15 @@ export interface Chapter {
   notes?: Sticky[]
 }
 
-/** A note drawn on the canvas: its kind's icon, then its text, cut to a few lines that fit. */
-export interface Sticky {
+export interface NoteTarget {
   to: Scope
+  /** Position in the inspector, omitted for a badge that groups several notes. */
+  index?: number
+}
+
+/** A note drawn on the canvas: its kind's icon, then its text, cut to a few lines that fit. */
+export interface Sticky extends NoteTarget {
+  index: number
   kind: NoteKind
   /** What the note is about, as words: where it stands says so, and its tooltip names it. */
   subject: string
@@ -461,10 +470,10 @@ export function stickies(
   const room = NOTE_W - NOTE_TEXT_X - NOTE_PAD
   const note = (s: string) => measure(s, "note")
   let y = 0
-  return notes.map(({ text, kind }) => {
+  return notes.map(({ text, kind }, index) => {
     const lines = fitLines(text, room, STICKY_LINES, note)
     const h = lines.length * STICKY_LINE + 2 * NOTE_PAD
-    const sticky = { to, kind, subject, text, lines, x: 0, y, h }
+    const sticky = { to, index, kind, subject, text, lines, x: 0, y, h }
     y += sticky.h + STICKY_GAP
     return sticky
   })
@@ -1639,22 +1648,44 @@ export type Selection =
   | { chapter: number }
   | { column: number; kind?: Kind; name?: string }
 
-/** A draft slice can have questions before it has any cards to hold a note rail. */
-export function modelNotes(layout: Layout) {
-  const notes: (Note & { subject: string; to: Scope })[] = []
-  const add = (source: Note[] | undefined, to: Scope | undefined) => {
-    if (!source?.length || !to) return
-    const subject = crumbs("", layout, to)
-      .slice(1)
-      .map((part) => part.text)
-      .join(" › ")
-    for (const { kind, text } of source) notes.push({ kind, text, subject, to })
+/** Follow the model from left to right, then down each slice, starting at the selection. */
+export function nextNote(
+  layout: Layout,
+  at: Scope | null,
+  index: number | undefined,
+  delta: 1 | -1,
+): NoteTarget | undefined {
+  const stops: NoteTarget[] = []
+  const current = hashOf(at)
+  const seen = new Set<string>()
+  let next = delta > 0 ? 0 : -1
+  function visit(to: Scope, notes?: readonly Note[]) {
+    // A shared screen appears in each actor's lane, with the same address and notes.
+    const address = hashOf(to)
+    if (seen.has(address)) return
+    seen.add(address)
+    const count = notes?.length ?? 0
+    if (address === current) {
+      const edge = delta > 0 ? 0 : count - 1
+      next = stops.length + (index === undefined ? edge : index + delta)
+    }
+    for (let i = 0; i < count; i++) stops.push({ to, index: i })
   }
-  for (const chapter of layout.chapters) add(chapter.notes, chapter.notes?.[0]?.to)
-  for (const col of layout.columns) add(col.slice.notes, { column: col.index })
-  for (const box of layout.boxes) add(box.notes, box.notes?.[0]?.to)
-  const order = Object.keys(ICON)
-  return notes.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+
+  const columns = Map.groupBy(layout.columns, (col) => col.chapter)
+  const boxes = Map.groupBy(layout.boxes, (box) => box.column)
+  for (const [chapter, group] of layout.chapters.entries()) {
+    visit({ chapter }, group.notes)
+    for (const col of columns.get(chapter) ?? []) {
+      const column = col.index
+      // A draft can have notes before it has any cards or a canvas rail.
+      visit({ column }, col.slice.notes)
+      for (const box of boxes.get(column) ?? []) {
+        visit({ column, kind: box.kind, name: box.name }, box.notes)
+      }
+    }
+  }
+  return stops.at(next) ?? stops[0]
 }
 
 /** A selection as the URL hash, so Back works and every view is a link. */
@@ -1979,9 +2010,10 @@ export function summaryDrawing(layout: Layout, scale: number, measure: Measure) 
   return { boxes, edges }
 }
 
-export type NoteBadge = Pick<Sticky, "to" | "subject" | "text" | "kind" | "x" | "y"> & {
-  count?: number
-}
+export type NoteBadge = NoteTarget &
+  Pick<Sticky, "subject" | "text" | "kind" | "x" | "y"> & {
+    count?: number
+  }
 
 /** Compact badges follow their visible owner. The paper positions only apply at detail zoom. */
 export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure: Measure) {
@@ -1992,8 +2024,8 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
     if (!first) return
     const x = left + MARK_R / scale
     if (notes.length * step - SUMMARY_PAD <= room) {
-      for (const [i, { to, kind, subject, text }] of notes.entries()) {
-        badges.push({ to, kind, subject, text, x: x + (i * step) / scale, y })
+      for (const [i, { to, index, kind, subject, text }] of notes.entries()) {
+        badges.push({ to, index, kind, subject, text, x: x + (i * step) / scale, y })
       }
       return
     }
@@ -2003,6 +2035,7 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
     const to = first.to
     badges.push({
       to: "column" in to && notes.some((n) => n.to !== to) ? { column: to.column } : to,
+      ...(count === 1 && { index: first.index }),
       kind: gravest(notes) ?? first.kind,
       subject: first.subject,
       text: notes

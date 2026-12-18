@@ -8,7 +8,6 @@ import { rowPreview } from "./preview.ts"
 const props = defineProps<{
   layout: Layout
   overview: boolean
-  hasQuestions: boolean
   selected: Selection | null
 }>()
 const preview = defineModel<number | null>("preview", { required: true })
@@ -35,17 +34,12 @@ onMounted(() => {
   if (nav.value) observer.observe(nav.value)
 })
 onUnmounted(() => observer.disconnect())
-defineEmits<{ model: []; select: [column: number]; chapter: [chapter: number] }>()
+defineEmits<{ select: [column: number]; chapter: [chapter: number] }>()
 </script>
 
 <template>
   <aside class="nav" aria-label="Navigation and reference">
-    <nav ref="nav" class="chapters panel" aria-label="Model, chapters and slices">
-      <button type="button" :aria-current="selected === 'model' ? 'true' : undefined" @click="$emit('model')">
-        Notes &amp; checks
-        <Mark v-if="hasQuestions" mark="question" />
-        <Mark :mark="layout.model.mark" />
-      </button>
+    <nav ref="nav" class="chapters panel" aria-label="Chapters and slices">
       <template v-for="(chapter, ci) in layout.chapters" :key="chapter.name + ci">
         <button
           v-if="chapter.title"

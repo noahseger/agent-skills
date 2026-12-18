@@ -10,7 +10,7 @@ at first glance? Does it still feel inviting after following several connections
 | Reader's task | Design rule |
 | --- | --- |
 | Find my place | Keep chapter, slice and lane labels legible as the diagram changes detail. Zooming in should never shrink them. |
-| Find open decisions | Open the same subject from a canvas note and from Notes & checks. A badge combining notes on several cards opens their shared slice. Keep questions distinct from validation warnings in both shape and color. Show one question mark on Notes & checks when the model contains any question notes, even if their subjects are offscreen. Reserve the breadcrumb for location. |
+| Find open decisions | Step through individual notes in model order with `N` and `Shift+N`. Open the same full text from the canvas and keyboard. A badge combining notes on several cards opens their shared slice. Keep questions distinct from validation warnings in both shape and color. Reserve the breadcrumb for location. |
 | Trace a relationship | Use arrowheads for direction and dashes for queries and polling. Highlight the path on hover and keyboard focus. Keep both endpoints in color and quiet the surrounding cards without hiding their fields. |
 | Recognize an element | Give each element type the same color roles in the diagram, legend and inspector. Pair flat color with filled symbols. Reserve violet for interaction. Keep the same light card colors from Fit to field detail on a dark canvas. |
 | Scan related elements | Show inputs before the step that uses them and results afterward. Start with the trigger before queried views. Include direct inputs from other slices once and stop there. Keep relationship descriptions available to assistive technology. |

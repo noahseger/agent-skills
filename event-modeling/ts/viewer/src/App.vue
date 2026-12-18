@@ -18,8 +18,9 @@ import {
   fromHash,
   hashOf,
   layout,
-  modelNotes,
+  type NoteTarget,
   nextMark,
+  nextNote,
   type Scope,
   type Selection,
 } from "./layout.ts"
@@ -28,7 +29,6 @@ import { measure, token } from "./measure.ts"
 import Nav from "./Nav.vue"
 import { read } from "./read.ts"
 import ShortcutButton from "./ShortcutButton.vue"
-import SidebarSection from "./SidebarSection.vue"
 import ThemeSwitch from "./ThemeSwitch.vue"
 
 const model = ref<Board | null>(null)
@@ -104,9 +104,10 @@ const controls = [...zoomControls, legendControl, shortcutsControl]
 
 const routeTarget = Number.parseFloat(token("--route-target"))
 const drawn = computed(() => (model.value ? layout(model.value, measure, routeTarget) : null))
-const flagged = computed(() => drawn.value?.columns.filter((col) => col.messages.length) ?? [])
-const notes = computed(() => (drawn.value ? modelNotes(drawn.value) : []))
-const hasQuestions = computed(() => notes.value.some((note) => note.kind === "question"))
+const selectedChapter = computed(() => {
+  const sel = scope.value
+  return sel && "chapter" in sel ? drawn.value?.chapters[sel.chapter] : null
+})
 const selectedBox = computed(() => (drawn.value && boxOf(drawn.value, picked.value)) ?? null)
 const selectedColumn = computed(() => {
   const sel = picked.value
@@ -116,8 +117,24 @@ const path = computed(() =>
   crumbs(model.value?.name ?? "Event model", drawn.value, selection.value),
 )
 
+let noteIndex: number | undefined
+function focusNote(index: number) {
+  const panel = document.querySelector<HTMLElement>(".detail")
+  const note = panel?.querySelectorAll<HTMLElement>(".annotation")[index]
+  const header = panel?.querySelector("header")
+  if (!panel || !note || !header) return
+  note.focus({ preventScroll: true })
+  const rect = note.getBoundingClientRect()
+  const top = header.getBoundingClientRect().bottom + Number.parseFloat(token("--panel-inset"))
+  if (rect.top < top || rect.bottom > panel.getBoundingClientRect().bottom)
+    panel.scrollTop += rect.top - top
+}
+
 // The selection lives in the URL hash, so Back works and every view is a link.
-function go(sel: Selection | null, options: { push?: boolean; zoom?: boolean } = {}) {
+function go(
+  sel: Selection | null,
+  options: { push?: boolean; zoom?: boolean; note?: number | undefined } = {},
+) {
   const hash = hashOf(sel)
   const leavingNav = drawerOpen.value && document.activeElement?.closest(".nav")
   const following = hash !== hashOf(selection.value) && document.activeElement?.closest(".detail")
@@ -125,13 +142,16 @@ function go(sel: Selection | null, options: { push?: boolean; zoom?: boolean } =
   previewColumn.value = null
   previewConnection.value = null
   selection.value = sel
+  noteIndex = options.note
   if (options.push !== false && hash !== location.hash) {
     history.replaceState({ position: canvas.value?.position() }, "")
     history.pushState(null, "", hash || location.pathname)
   }
   if (options.zoom) nextTick(() => canvas.value?.fit(scope.value))
   // Keep keyboard focus in context when the activating button disappears.
-  if (sel !== null && (following || leavingNav)) {
+  const index = options.note
+  if (index !== undefined) nextTick(() => focusNote(index))
+  else if (sel !== null && (following || leavingNav)) {
     nextTick(() =>
       document.querySelector<HTMLElement>(".detail h2")?.focus({ preventScroll: true }),
     )
@@ -160,6 +180,15 @@ function step(delta: number) {
       target?.focus({ preventScroll: true })
     })
   }
+}
+function openNote({ to, index }: NoteTarget) {
+  const zoom = noteIndex === undefined || hashOf(to) !== hashOf(scope.value)
+  go(to, { zoom, note: index })
+}
+function stepNote(delta: 1 | -1) {
+  if (!drawn.value) return
+  const note = nextNote(drawn.value, scope.value, noteIndex, delta)
+  if (note) openNote(note)
 }
 function stepMark(kind: "error" | "warning", delta: 1 | -1) {
   if (!drawn.value) return
@@ -224,6 +253,7 @@ function onKey(e: KeyboardEvent) {
     if (!e.repeat || action.key !== "F") action.run()
   } else if (e.key === "ArrowRight") step(1)
   else if (e.key === "ArrowLeft") step(-1)
+  else if (key === "N") stepNote(e.shiftKey ? -1 : 1)
   else if (key === "E") stepMark("error", e.shiftKey ? -1 : 1)
   else if (key === "W") stepMark("warning", e.shiftKey ? -1 : 1)
   else if (e.key === "Escape" && selection.value !== null) go(null)
@@ -286,7 +316,7 @@ onUnmounted(() => {
           <span v-else :title="crumb.text">{{ crumb.text }}</span>
         </template>
       </h1>
-      <span v-if="model?.description && selection !== 'model'" class="description" :title="model.description">{{ model.description }}</span>
+      <span v-if="model?.description" class="description" :title="model.description">{{ model.description }}</span>
       <span class="status" role="status">
         <span class="dot" :class="{ off: !live || snapshot, error: error !== null }" aria-hidden="true"></span>
         <span :class="{ 'status-label': (live || snapshot) && !error }">{{ error !== null ? "Model didn't load" : snapshot ? "Exported copy" : live ? "Live" : "Disconnected" }}</span>
@@ -305,7 +335,7 @@ onUnmounted(() => {
     <pre v-if="error !== null" class="error" role="alert">{{ error }}</pre>
     <main class="body">
       <button v-if="drawn && drawerOpen" type="button" class="scrim" tabindex="-1" aria-label="Close navigation" @click="closeDrawer" />
-      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :has-questions="hasQuestions" :selected="selection" @model="go('model')" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
+      <Nav v-if="drawn" v-model:preview="previewColumn" v-show="navigationVisible" :overview="canvas?.level === 'overview'" :layout="drawn" :selected="selection" @select="(column: number) => go({ column }, { zoom: true })" @chapter="selectChapter">
         <section class="reference" aria-label="Reference">
           <div class="reference-controls">
             <ShortcutButton show-label :control="legendControl" :aria-expanded="guides.legend">
@@ -323,8 +353,8 @@ onUnmounted(() => {
                 <dt><kbd aria-label="Up arrow"><Icon name="up" /></kbd><kbd aria-label="Down arrow"><Icon name="down" /></kbd></dt><dd>Trace from focused card</dd>
                 <dt><kbd>Esc</kbd></dt><dd>Deselect</dd>
               </dl>
-              <dl aria-label="Checks">
-                <template v-for="(label, key) in { E: 'error', W: 'warning' }" :key="key">
+              <dl aria-label="Jump between annotations and checks">
+                <template v-for="(label, key) in { N: 'note', E: 'error', W: 'warning' }" :key="key">
                   <dt><kbd>{{ key }}</kbd><kbd :aria-label="'Shift + ' + key"><Icon name="shift" />{{ key }}</kbd></dt>
                   <dd>Next/previous {{ label }}</dd>
                 </template>
@@ -349,7 +379,7 @@ onUnmounted(() => {
         v-model:preview="previewColumn"
         :connection="previewConnection"
         @select-card="pick"
-        @select-note="go($event, { zoom: true })"
+        @select-note="openNote"
         @select-slice="go({ column: $event }, { zoom: true })"
         @select-chapter="selectChapter"
         @link="follow"
@@ -368,22 +398,13 @@ onUnmounted(() => {
         @goto="(column: number) => go({ column }, { zoom: true })"
         @link="follow"
       />
-      <Inspector v-else-if="selection === 'model' && drawn" kind="model" :inert="drawerOpen" @close="go(null)">
+      <Inspector v-else-if="selectedChapter?.notes?.length" kind="chapter" :subject="selectedChapter.name" :inert="drawerOpen" @close="go(null)">
+        <template #title>{{ selectedChapter.title }}</template>
+        <Annotation v-for="(note, i) in selectedChapter.notes" :key="i" :note="note" />
+      </Inspector>
+      <Inspector v-else-if="selection === 'model' && drawn?.model.messages.length" kind="model" :inert="drawerOpen" @close="go(null)">
         <template #title>{{ model?.name }}</template>
-        <p v-if="model?.description">{{ model.description }}</p>
-        <SidebarSection heading="Checks">
-          <Messages :messages="drawn.model.messages" :boxes="drawn.boxes" />
-          <section v-for="col in flagged" :key="col.index" class="todo">
-            <h4><button type="button" class="named link" @click="go({ column: col.index }, { zoom: true })">{{ col.title }}</button></h4>
-            <Messages :messages="col.messages" :boxes="drawn.boxes" />
-          </section>
-          <p v-if="!drawn.model.mark && !flagged.length">No errors or warnings.</p>
-        </SidebarSection>
-        <SidebarSection v-if="notes.length" heading="Notes">
-          <Annotation v-for="(note, i) in notes" :key="i" :note="note">
-            <button class="named link" type="button" @click="go(note.to, { zoom: true })">{{ note.subject }}</button>
-          </Annotation>
-        </SidebarSection>
+        <Messages :messages="drawn.model.messages" :boxes="drawn.boxes" />
       </Inspector>
     </main>
   </div>

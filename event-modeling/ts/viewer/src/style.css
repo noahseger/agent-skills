@@ -314,7 +314,7 @@ pre.error {
   padding-inline: calc(var(--panel-gutter) - var(--s2));
 }
 .chapters button { width: 100%; }
-.nav .chapter { margin-top: var(--chapter-gap); }
+.nav .chapter:not(:first-child) { margin-top: var(--chapter-gap); }
 .index { font-family: var(--mono); color: var(--accent); }
 .nav .slice {
   display: grid;
@@ -382,8 +382,6 @@ h3 + .messages .about:first-child { padding-top: 0; }
 .named.link { color: var(--accent); }
 .named.link:hover { text-decoration: underline; }
 .named.group { display: block; margin: var(--s3) 0 var(--s2); }
-.todo { margin-top: var(--s4); }
-.todo h4 { font-size: var(--text-md); }
 
 .detail table, .detail dd, .hline { font: var(--text-xs)/1.5 var(--mono); }
 .detail table { border-collapse: collapse; width: 100%; }
@@ -399,7 +397,6 @@ h3 + .messages .about:first-child { padding-top: 0; }
 .hint { text-align: right; }
 .hint:has(.mapping-source) { width: var(--mapping-column); }
 .annotation { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
-.annotation .link { display: block; margin-bottom: var(--s1); }
 .said { text-align: left; padding: var(--s2); font-family: var(--sans); }
 .detail dl {
   display: grid;
