@@ -666,6 +666,26 @@ test("slice focus reclaims unused lane space and Fit always restores the full bo
   assert.deepEqual(await geometry(), focus)
 })
 
+test("Fit and manual zoom show fields and role icons together", async (t) => {
+  const page = await open(t, 2560, 1440, "")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const card = page.locator(".card.command").first()
+  const check = async (visible) => {
+    assert.equal(await card.locator(".title").isVisible(), true)
+    assert.equal(await card.locator(".icon").first().isVisible(), visible)
+    assert.equal(await card.locator(".field").first().isVisible(), visible)
+  }
+  await check(true)
+  await page.keyboard.press("0")
+  await page.keyboard.press("-")
+  await page.keyboard.press("-")
+  await check(true)
+  await page.keyboard.press("-")
+  await check(false)
+  await page.keyboard.press("=")
+  await check(true)
+})
+
 test("wheel zoom from Fit keeps the event under the pointer as names appear", async (t) => {
   const page = await open(t, 600, 840, "")
   const card = page.locator(".world .card.event").first()

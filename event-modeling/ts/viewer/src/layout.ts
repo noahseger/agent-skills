@@ -1980,12 +1980,9 @@ export function bounds(layout: Layout, scope: Scope) {
   }
 }
 
-// Below a legible field size, keep names at reading size. When even a
-// name no longer fits across a card, the chapter and slice guide the reader.
+// When a name no longer fits across a card, the chapter and slice guide the reader.
 export const MIN_NAME_WIDTH = 48
 
-// Show icons together when the shortest cards have two lines of height.
-// Narrow references still need enough width for a readable name.
 export function summaryHeader(w: number, scale: number) {
   const width = w * scale
   // Switch the whole board to smaller type when a standard two-line title
@@ -1994,13 +1991,7 @@ export function summaryHeader(w: number, scale: number) {
   const type = available < 2 * (SUMMARY.line + SUMMARY.pad) ? SMALL : SUMMARY
   // Match the inset of a single-line card as it approaches detail zoom.
   const pad = Math.max(type.pad, (COMPACT_H * scale - type.line) / 2)
-  const icon = Math.max(SUMMARY_LINE, ICON_SIZE * scale)
-  const x = (PAD + ICON_GAP) * scale + icon
-  const room = width - x - PAD * scale
-  if (COMPACT_H * scale < 2 * SUMMARY_LINE || room < MIN_NAME_WIDTH - 2 * type.pad) {
-    return { ...type, pad, icon: 0, x: width / 2, room: width - 2 * type.pad }
-  }
-  return { ...type, pad, icon, x, room }
+  return { ...type, pad, icon: 0, x: width / 2, room: width - 2 * type.pad }
 }
 
 /** The icon and title share the first line's center. Only the name fills a summary card. */
@@ -2191,7 +2182,7 @@ export function noteBadges(layout: Layout, boxes: Box[], scale: number, measure:
 
 /** Keep wayfinding labels at their natural size until zoom exceeds 100%.
  * Detail cards and their bounding boxes still scale together. */
-export function labelScales(k: number, cards = zoomLevel(k)) {
+export function labelScales(k: number, cards = cardLevel({ k })) {
   const label = Math.min(1, k)
   const card = cards === "detail" ? 1 : k
   return { label, card }
@@ -2199,7 +2190,7 @@ export function labelScales(k: number, cards = zoomLevel(k)) {
 
 export function zoomLevel(k: number) {
   if (k * CARD_W < MIN_NAME_WIDTH) return "overview"
-  // Reserve field rows for their natural type size unless the reader requests a full slice.
+  // Keep the extra line for slice headings until they reach their natural width.
   if (k < 1) return "names"
   return "detail"
 }
@@ -2230,7 +2221,7 @@ export function sliceHeader(
   col: Column,
   scale: number,
   outlineRadius: number,
-  detail = zoomLevel(scale) === "detail",
+  detail = cardLevel({ k: scale }) === "detail",
   idWidth = 0,
 ) {
   const { width, mark, markX, noteX, overview, inset } = headerBadges(col, scale)
@@ -2291,8 +2282,12 @@ export interface View {
   spread?: number
 }
 
-export function cardLevel({ k, detailFrom }: View) {
-  return detailFrom !== undefined && k >= detailFrom ? "detail" : zoomLevel(k)
+// Show fields and icons together once the shortest card has room for two
+// summary lines. A focused slice keeps its full content even below that scale.
+export function cardLevel({ k, detailFrom }: Pick<View, "k" | "detailFrom">) {
+  if (COMPACT_H * k >= 2 * SUMMARY_LINE || (detailFrom !== undefined && k >= detailFrom))
+    return "detail"
+  return zoomLevel(k)
 }
 
 type Viewport = { w: number; h: number }
@@ -2332,7 +2327,7 @@ function connectionFrame(layout: Layout, card: Box) {
 
 function readable(box: Box, k: number, measure: Measure) {
   if (k * box.w < MIN_NAME_WIDTH) return false
-  const title = zoomLevel(k) === "detail" ? box.title : summaryTitle(box, k, measure).title
+  const title = cardLevel({ k }) === "detail" ? box.title : summaryTitle(box, k, measure).title
   return !title.at(-1)?.endsWith("…")
 }
 

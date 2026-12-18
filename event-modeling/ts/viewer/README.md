@@ -66,9 +66,9 @@ In Fit, keep short identifiers over their cards so readers can follow each colum
 An element selection emphasizes the card and its immediate connections.
 The inspector and canvas use the same card IDs so repeated names stay distinct.
 
-At actual size the diagram shows field rows at the size specified in the type scale.
-When zooming out, keep names at reading size while they fit, then use slice
-identifiers for orientation. Selecting a slice explicitly asks for all its content.
+In Fit and manual zoom, keep fields and role icons together while the shortest
+card can hold two lines of summary text. Below that, give the name the full card
+width. When names no longer fit, use slice identifiers for orientation.
 
 Apply the same routing rules to events in streams and in external systems.
 For a clear path to another slice, leave from the side facing the destination.
@@ -96,8 +96,8 @@ preserving room for the arrows crossing each lane. Allow a neighboring card on
 each side when that still makes the slice larger. Restore space as offscreen
 cards approach. Keep full cards visible while stepping between slices, even
 when a tall slice needs a smaller scale.
-Only switch back to summaries when the reader zooms out past that framing or
-chooses an overview such as Fit. Keep header sizing independent of card detail.
+Resume the usual card rules when the reader zooms out past that framing or
+chooses Fit. Keep header sizing independent of card detail.
 
 Keep previews temporary. Leaving a row restores the keyboard reader's place.
 Match examples to cards by type and name. Prefer the occurrence in the example's

@@ -871,8 +871,9 @@ test("compact notes follow the visible card, independent of paper height and sli
     { kind: "critical", text: "Urgent" },
   ]
   const drawn = layout(copy)
-  for (const scale of [0.81, 0.57, 0.35, 0.3, 0.1]) {
-    const { boxes } = zoomLevel(scale) === "names" ? summaryDrawing(drawn, scale, measure) : drawn
+  for (const scale of [0.59, 0.57, 0.35, 0.3, 0.1]) {
+    const { boxes } =
+      cardLevel({ k: scale }) === "names" ? summaryDrawing(drawn, scale, measure) : drawn
     const event = boxes.find((b) => b.name === "ListCreated" && b.notes)
     const command = boxes.find((b) => b.kind === "command" && b.name === "CreateList")
     assert.ok(event && command)
@@ -907,7 +908,7 @@ test("slice names use the space between the outline and visible header badges", 
   const col = drawn.columns[0]
   assert.ok(col)
   col.mark = "warning"
-  for (const scale of [0.1, 0.155, 0.19, 0.24, 0.3, 0.47, 0.8]) {
+  for (const scale of [0.1, 0.155, 0.19, 0.24, 0.3, 0.47, 0.59]) {
     const header = sliceHeader(col, scale, 8)
     const center: number = (col.x + col.w / 2) * scale
     const badges = noteBadges(drawn, drawn.boxes, scale, measure).filter(
@@ -949,7 +950,7 @@ test("an element's notes stand in a rail beside its slice, level with its first 
   const col = drawn.columns[full.column]
   const [info, question] = col?.notes ?? []
   assert.ok(col && info && question)
-  for (const scale of [0.1, 0.5, 1]) {
+  for (const scale of [0.1, 0.5, 0.8, 1]) {
     const header = sliceHeader(col, scale, 8)
     const centre: number = (col.x + col.w / 2) * scale + header.textX
     const anchor: { x: number; w: number } = zoomLevel(scale) === "overview" ? full : col
@@ -1002,10 +1003,9 @@ test("the first title line anchors the icon even when the name wraps", () => {
   const title = ["Delete", "List"]
   const box = { title, w: CARD_W, h: 2 * PAD + ICON_SIZE + TITLE_LINE }
   assert.equal(cardHeader(box, 1).y, PAD + ICON_SIZE / 2)
-  const scale = 0.7
-  const header = cardHeader(box, scale)
-  assert.ok(header.icon > 0)
-  assert.ok(Math.abs(header.y * scale + header.line / 2 - (box.h * scale) / 2) < 1e-8)
+  const header = cardHeader(box, labelScales(0.7).card)
+  assert.equal(header.icon, ICON_SIZE)
+  assert.equal(header.y, PAD + ICON_SIZE / 2)
 })
 
 test("single-line processors share a height and baseline at detail and summary zoom", () => {
@@ -2123,7 +2123,7 @@ test("focusing a slice keeps full cards even when its fitted zoom normally hides
       assert.equal(cardLevel(view), "detail")
       assert.equal(labelScales(view.k, cardLevel(view)).card, 1)
       assert.equal(cardLevel({ ...view, k: view.k * 1.25 }), "detail")
-      assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), zoomLevel(view.k * 0.8))
+      assert.equal(cardLevel({ ...view, k: view.k * 0.8 }), cardLevel({ k: view.k * 0.8 }))
       if (previous) {
         for (const t of [0.1, 0.5, 0.9])
           assert.equal(cardLevel(cameraMove(previous, view, t)), "detail")
@@ -2141,23 +2141,21 @@ test("zooming into detail keeps headings legible without moving the slice outlin
   for (const k of [0.2, 0.8, 0.99, 1, 1.25]) {
     const { label, card } = labelScales(k)
     assert.equal(k / label, Math.max(1, k), "labels stop shrinking at their natural size")
-    const scale = zoomLevel(k) === "detail" ? k : 1
+    const scale = cardLevel({ k }) === "detail" ? k : 1
     assert.equal(k / card, scale, "full cards scale with the model")
   }
 })
 
-test("role icons precede fields and preserve room for names on narrow references", () => {
-  assert.equal(summaryHeader(CARD_W, 0.599).icon, 0)
-  for (const scale of [0.6, 0.8, 0.99]) {
-    assert.equal(zoomLevel(scale), "names")
-    const { icon, room, x } = summaryHeader(CARD_W, scale)
-    assert.ok(icon >= SUMMARY_LINE)
-    assert.ok(x > PAD * scale + icon)
-    assert.ok(x + room <= (CARD_W - PAD) * scale + 0.01)
+test("fields and role icons share the same transition on full and reference cards", () => {
+  const threshold = (2 * SUMMARY_LINE) / (2 * PAD + ICON_SIZE)
+  for (const k of [threshold - 0.001, threshold, 0.8, 1]) {
+    const detail = k >= threshold
+    assert.equal(cardLevel({ k }), detail ? "detail" : "names")
+    for (const w of [CARD_W, REF_W]) {
+      const box = { w, h: 2 * PAD + ICON_SIZE, title: ["Item"] }
+      assert.equal(cardHeader(box, labelScales(k).card).icon > 0, detail)
+    }
   }
-  assert.equal(zoomLevel(1), "detail")
-  assert.equal(summaryHeader(REF_W, 0.6).icon, 0)
-  assert.ok(summaryHeader(REF_W, 0.8).icon > 0)
 })
 
 test("the first slice starts beyond the lane label fade", () => {
