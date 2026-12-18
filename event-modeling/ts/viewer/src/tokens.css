@@ -1,0 +1,205 @@
+@font-face {
+  font-family: "Cabin";
+  font-weight: 400 700;
+  src: url("@fontsource-variable/cabin/files/cabin-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 400;
+  src: url("@fontsource/space-mono/files/space-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Space Mono";
+  font-weight: 700;
+  src: url("@fontsource/space-mono/files/space-mono-latin-700-normal.woff2") format("woff2");
+}
+
+/* Keep overrides in CSS so the build also switches the fallback for light-dark(). */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7fa, #101217);
+  --panel: light-dark(#ffffff, #191c23);
+  --inset-light: #eef1f6;
+  --inset: light-dark(var(--inset-light), #252933);
+  --line: light-dark(#dce1ea, #333845);
+  --border-light: #b3bdcd;
+  --border: light-dark(var(--border-light), #525d70);
+  --wire: light-dark(#77849f, #8593ab);
+  --wire-muted: light-dark(#7b889f, #667286);
+  --ink: light-dark(#1b2234, #edf0f8);
+  --muted-light: #56637a;
+  --muted: light-dark(var(--muted-light), #acb7cb);
+  --accent-light: #5146cc;
+  --accent: light-dark(var(--accent-light), #b4acff);
+  --accent-fill: light-dark(#ebeaff, #34305b);
+  --accent-ink: light-dark(#4138ad, #d5d1ff);
+  --inverse: light-dark(#ffffff, #101217);
+  --live: light-dark(#128257, #53dca3);
+  --shadow: 0 4px 16px light-dark(#16295214, #0004);
+  --scrim: light-dark(#16295233, #0006);
+  --grid: color-mix(in srgb, var(--border) 38%, transparent);
+  --stream-tint: 50%;
+  /* Match the stream tint behind pinned labels while masking passing arrows. */
+  --stream-backing: color-mix(in srgb, var(--panel) var(--stream-tint), var(--bg));
+
+  --sans: "Cabin", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Space Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-lg: 16px;
+  --text-md: 14px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --text-label: 11px;
+  --text-micro: 10px;
+  --tracking: 0.08em;
+  --medium: 500;
+  --bold: 600;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --route-target: var(--s2);
+  --panel-inset: var(--s3);
+  --panel-gutter: var(--s5);
+  --section-gap: var(--s4);
+  --heading-gap: var(--s2);
+  --radius-xs: 4px;
+  --radius: 8px;
+  --control: 32px;
+  --rule: 1px solid var(--line);
+  --focus: 2px solid var(--accent);
+  --card-stroke: 1;
+  --card-stroke-lit: 2;
+  --card-stroke-selected: 2.25;
+  --focus-stroke: 2.5;
+  --fast-ms: 120;
+  --fast: calc(var(--fast-ms) * 1ms) ease;
+  --selection-fill: color-mix(in srgb, var(--accent) 4%, transparent);
+  --selection-stroke: color-mix(in srgb, var(--accent) 78%, var(--bg));
+  --navigation-ms: 250;
+  --inspector-enter: calc(var(--navigation-ms) * 1ms) cubic-bezier(.2,.8,.2,1);
+
+  /* measure.ts uses the same fonts as the SVG to fit text to the layout. */
+  --font-summary: var(--bold) var(--text-label) var(--sans);
+  --font-summary-small: var(--bold) var(--text-micro) var(--sans);
+  --font-title: 700 var(--text-md) var(--sans);
+  --font-table: var(--bold) var(--text-label) var(--sans);
+  --font-note: var(--text-label) var(--sans);
+  --note-tracking: 0.02em;
+  --font-lane: 700 var(--text-sm) var(--sans);
+  --font-chapter: var(--bold) var(--text-md) var(--sans);
+  --font-slice: 700 var(--text-xs) var(--sans);
+  --font-field: var(--text-xs) var(--mono);
+  --font-key: 700 var(--text-xs) var(--mono);
+  --font-input: var(--text-label) var(--sans);
+  --font-button: var(--bold) var(--text-label) var(--sans);
+  --font-tag: var(--bold) var(--text-label) var(--sans);
+}
+
+/* Define a kind once. SVG, swatches, tags, names and examples consume these roles. */
+.ui { --surface: var(--panel); --tint: var(--ink); }
+.external { --surface: var(--inset); --tint: var(--muted); }
+.ui, .external {
+  --fill: var(--surface);
+  --text: var(--tint);
+  --stroke: var(--wire);
+  --face: light-dark(var(--surface), #e9edf4);
+  --print: light-dark(var(--tint), #3a4861);
+  --outline: var(--wire);
+  --overview: color-mix(in srgb, var(--stroke) 38%, var(--fill));
+}
+.info, .kind.slice, .kind.chapter, .kind.model, .kind.service {
+  --fill: var(--inset);
+  --stroke: var(--wire);
+  --text: var(--muted);
+}
+
+/* The face carries the type on the canvas. The tint carries it on panel backgrounds. */
+.command {
+  --face: light-dark(#baddff, #bcd6fe);
+  --tint: light-dark(#1547bf, #93daff);
+  --print: light-dark(#0b3266, #214987);
+  --overview: #83c4ff;
+}
+.event {
+  --face: light-dark(#ffd4a6, #ffb778);
+  --tint: light-dark(#a73506, #ffb368);
+  --print: light-dark(#602409, #773408);
+  --overview: #ffb667;
+}
+.readModel {
+  --face: light-dark(#a7edd4, #d3f1a2);
+  --tint: light-dark(#005945, #c6ec8f);
+  --print: light-dark(#094333, #345611);
+  --overview: #7ddbb1;
+}
+.automation {
+  --face: light-dark(#ffc1d7, #edb3f6);
+  --tint: light-dark(#a70048, #edb3f6);
+  --print: light-dark(#651038, #702475);
+  --overview: #ff9abf;
+}
+
+:is(.command, .event, .readModel, .automation) {
+  --symbol: var(--tint);
+  --text: var(--tint);
+  --fill: color-mix(in srgb, var(--tint) 11%, var(--panel));
+  --stroke: color-mix(in srgb, var(--tint) 40%, var(--panel));
+  --outline: color-mix(in srgb, var(--tint) 48%, var(--face));
+}
+/* Dark ink on light cards keeps the model distinct from the surrounding workspace. */
+.card:not(.dim), .swatch {
+  --fill: var(--face);
+  --text: light-dark(var(--print), #192333);
+  --symbol: light-dark(var(--tint), var(--print));
+  --overview-fill: light-dark(var(--overview), var(--face));
+  --stroke: light-dark(var(--outline), color-mix(in srgb, var(--print) 68%, var(--face)));
+}
+
+/* The wireframe's controls sit on the light card even in dark mode. */
+.card.ui:not(.dim) {
+  --inset: light-dark(var(--inset-light), #fff);
+  --muted: light-dark(var(--muted-light), #45536a);
+  --border: light-dark(var(--border-light), #919caf);
+}
+.card:not(.dim) :is(.button, .link) {
+  --accent: var(--accent-light);
+  --inverse: #fff;
+}
+.hcard:is(.command, .event, .readModel, .automation) {
+  --fill: color-mix(in srgb, var(--symbol) 5%, var(--panel));
+}
+.error, .critical {
+  --fill: light-dark(#ffebec, #461f2b);
+  --stroke: light-dark(#cb354c, #ff8392);
+  --text: light-dark(#9d2036, #ffb8c1);
+}
+.warning {
+  --fill: light-dark(#fff3ca, #423214);
+  --stroke: light-dark(#a86004, #f6be52);
+  --text: light-dark(#774505, #ffdc97);
+}
+.question {
+  --fill: light-dark(#e7f6fa, #172f3a);
+  --stroke: light-dark(#006d85, #78d8ea);
+  --text: light-dark(#193f4b, #d2edf2);
+}
+
+/* Keep neighboring fields readable while the highlighted route stands out. */
+.card.dim:is(.command, .event, .readModel, .automation) {
+  --fill: color-mix(in srgb, var(--symbol) 12%, var(--panel));
+  --stroke: color-mix(in srgb, var(--symbol) 36%, var(--panel));
+  --text: color-mix(in srgb, var(--symbol) 40%, var(--ink));
+  --field: color-mix(in srgb, var(--ink) 80%, var(--muted));
+  --overview-fill: color-mix(in srgb, var(--symbol) 49%, var(--panel));
+}
+
+.card.dim:is(.ui, .external) {
+  --text: var(--muted);
+  --fill: var(--inset);
+  --stroke: var(--border);
+  --overview-fill: var(--overview);
+}

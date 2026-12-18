@@ -1,6 +1,7 @@
 // What the layout draws: the model as columns and lanes, read from the spec JSON by `read.ts`.
 // An element is written `Name(field, *key)`, a clause `Name(field=value)`, `Error: reason` or
 // `Described: outcome`.
+import type { SliceType } from "../../src/spec.ts"
 import type { Message, Note, Source } from "../../src/types.ts"
 
 /** A field as the card detail shows it: `type` is a format, enum values or a JSON type, `[]` per list. */
@@ -23,6 +24,8 @@ export interface BoardTest {
 export interface BoardSlice {
   /** The spec JSON's id, which a message names its slice by. */
   id?: string
+  /** A loose element drawn in its own column has no slice pattern. */
+  sliceType?: SliceType
   name: string
   /** The first of `actors`, or who else starts the slice. */
   actor: string
@@ -46,10 +49,12 @@ export interface BoardSlice {
    * ours that keep what it brings back.
    */
   calls?: { actor: string; event: string; kept?: string[] }[]
-  reads?: string[]
+  /** A view may be queried on both sides of the command. */
+  reads?: { name: string; processor: boolean; command: boolean }[]
   read_models?: string[]
   tests: BoardTest[]
-  context?: string[]
+  /** A shared screen can ask for different inputs in each state view. */
+  context?: BoardField[]
   polls?: string
   notes?: Note[]
   /** Per event or command, the fields a mapping filled and where each came from. */

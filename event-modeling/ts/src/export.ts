@@ -11,7 +11,11 @@ export function exportHtml(dist: string, modelJson: string): string {
     return `<script type="module">${safe(readFileSync(join(dist, src), "utf8"))}</script>`
   })
   html = html.replace(/<link rel="stylesheet"[^>]*href="\/?([^"]+)">/g, (_m, href) => {
-    return `<style>${readFileSync(join(dist, href), "utf8")}</style>`
+    const css = readFileSync(join(dist, href), "utf8")
+    const embedded = css.replace(/url\(["']?\/(assets\/[\w.-]+\.woff2)["']?\)/g, (_url, font) => {
+      return `url(data:font/woff2;base64,${readFileSync(join(dist, font), "base64")})`
+    })
+    return `<style>${embedded}</style>`
   })
   const model = JSON.parse(modelJson) as { name?: string }
   html = html.replace(

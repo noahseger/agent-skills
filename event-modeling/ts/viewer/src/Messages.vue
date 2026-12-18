@@ -7,7 +7,7 @@ import Name from "./Name.vue"
 
 // What is wrong or unfinished, under the element each message is about.
 // `self`, the element whose panel this is, needs no heading of its own.
-const props = defineProps<{ messages: Message[]; boxes: Box[]; self?: string }>()
+const props = defineProps<{ messages: Message[]; boxes: Box[]; self?: string | undefined }>()
 const groups = computed(() => grouped(props.messages, props.boxes))
 </script>
 

@@ -2768,6 +2768,84 @@
             }
           ],
           "linkedId": "list-completer"
+        },
+        {
+          "id": "list-completer:spec:1",
+          "title": "The list stays open while Eggs is unchecked",
+          "sliceName": "ListCompleter",
+          "given": [
+            {
+              "id": "list-completer:spec:1:given:0",
+              "title": "ListCreated",
+              "type": "SPEC_EVENT",
+              "examples": [
+                {
+                  "listId": "list-1",
+                  "userId": "u-1",
+                  "name": "Groceries"
+                }
+              ]
+            },
+            {
+              "id": "list-completer:spec:1:given:1",
+              "title": "ItemAdded",
+              "type": "SPEC_EVENT",
+              "examples": [
+                {
+                  "userId": "u-1",
+                  "listId": "list-1",
+                  "itemId": "item-1",
+                  "title": "Milk"
+                }
+              ]
+            },
+            {
+              "id": "list-completer:spec:1:given:2",
+              "title": "ItemAdded",
+              "type": "SPEC_EVENT",
+              "examples": [
+                {
+                  "userId": "u-1",
+                  "listId": "list-1",
+                  "itemId": "item-2",
+                  "title": "Eggs"
+                }
+              ]
+            },
+            {
+              "id": "list-completer:spec:1:given:3",
+              "title": "ItemCompleted",
+              "type": "SPEC_EVENT",
+              "examples": [
+                {
+                  "userId": "u-1",
+                  "listId": "list-1",
+                  "itemId": "item-1"
+                }
+              ]
+            }
+          ],
+          "when": [
+            {
+              "id": "list-completer:spec:1:when:0",
+              "title": "CompleteList",
+              "type": "SPEC_COMMAND",
+              "examples": [
+                {
+                  "userId": "u-1",
+                  "listId": "list-1"
+                }
+              ]
+            }
+          ],
+          "then": [
+            {
+              "id": "list-completer:spec:1:then:0",
+              "title": "Groceries stays open. No List Completed event is recorded.",
+              "type": "SPEC_DESCRIPTION"
+            }
+          ],
+          "linkedId": "list-completer"
         }
       ],
       "aggregates": [

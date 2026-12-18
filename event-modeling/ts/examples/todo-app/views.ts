@@ -216,6 +216,11 @@ m.slice("ListCompleter")
     when: d.CompleteList({ userId: "u-1", listId: "list-1" }),
     then: d.ListCompleted({ userId: "u-1", listId: "list-1" }),
   })
+  .spec("The list stays open while Eggs is unchecked", {
+    given: [groceries, milk, eggs, milkDone],
+    when: d.CompleteList({ userId: "u-1", listId: "list-1" }),
+    then: "Groceries stays open. No List Completed event is recorded.",
+  })
 
 // The calendar pushes a scheduled task in, and we translate it into an item.
 m.external("Calendar")
