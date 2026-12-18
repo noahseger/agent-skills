@@ -54,6 +54,8 @@ than fit, measure the remaining count in the header font before allocating space
 
 ## Selection and movement
 
+Keep chapter numbers visible in navigation at every zoom so readers can refer
+to the same chapter from any view. Add slice IDs when the canvas uses them.
 Give slice names the full navigation area on the first visit. Remember whether
 the reader leaves Legend open, including across viewport changes.
 

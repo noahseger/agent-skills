@@ -569,6 +569,20 @@ test("the inspector wraps a query at its arguments without splitting field names
   ])
 })
 
+test("navigation keeps chapter numbers at every zoom and adds slice IDs in overview", async (t) => {
+  const page = await open(t, 1152, 720, "", chess)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const chapters = page.locator(".chapters .chapter .index")
+  const slices = page.locator(".chapters .slice .index")
+  const numbers = await chapters.allTextContents()
+  assert.deepEqual(numbers, ["1", "2", "3", "4", "5"])
+  assert.equal(await slices.first().innerText(), "1A")
+  await page.keyboard.press("0")
+  await page.locator('.world[data-level="detail"]').waitFor()
+  assert.deepEqual(await chapters.allTextContents(), numbers)
+  assert.equal(await slices.count(), 0)
+})
+
 test("Fit keeps identifiers over the cards and clear of the slice notes", async (t) => {
   const page = await open(t, 1152, 720, "", chess)
   const heading = page.locator('.slice-head[aria-label$="Pending Draw Offer"]')

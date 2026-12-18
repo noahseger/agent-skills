@@ -26,7 +26,7 @@ const nav = useTemplateRef("nav")
 function revealSelection() {
   nav.value?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" })
 }
-// Overview numbers can wrap earlier titles and move the selected row.
+// Slice IDs in overview can wrap earlier titles and move the selected row.
 watch([() => props.selected, () => props.overview], revealSelection, { flush: "post" })
 // Opening the reference panel can put the selected slice below the fold.
 const observer = new ResizeObserver(revealSelection)
@@ -48,7 +48,7 @@ defineEmits<{ select: [column: number]; chapter: [chapter: number] }>()
           :aria-current="ci === selectedChapter ? 'true' : undefined"
           @click="$emit('chapter', ci)"
         >
-          <span v-if="overview" class="index">{{ ids.chapters[ci] }}</span>{{ chapter.title }}
+          <span class="index">{{ ids.chapters[ci] }}</span>{{ chapter.title }}
         </button>
         <button
           v-for="col in layout.columns.filter((c) => c.chapter === ci)"
