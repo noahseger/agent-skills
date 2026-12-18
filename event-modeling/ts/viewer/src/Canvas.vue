@@ -5,6 +5,7 @@ import Card from "./Card.vue"
 import Fit from "./Fit.vue"
 import { identifiers } from "./identifiers.ts"
 import {
+  ARROWHEAD,
   BAND_GAP,
   type Box,
   CHAPTER_H,
@@ -389,6 +390,25 @@ const highlightedRead = computed(() =>
   props.layout.edges.some((edge, i) => edge.dashed && edgeClass(i).lit),
 )
 
+// The card and every incoming arrow must agree on the width of the painted outline.
+const stroke = {
+  normal: Number(token("--card-stroke")),
+  lit: Number(token("--card-stroke-lit")),
+  selected: Number(token("--card-stroke-selected")),
+  focus: Number(token("--focus-stroke")),
+}
+function outlineWidth(id: string) {
+  if (focused.value?.id === id && document.activeElement?.matches(".card:focus-visible"))
+    return stroke.focus
+  if (id === props.selectedBox) return stroke.selected
+  return lit.value?.named.has(id) ? stroke.lit : stroke.normal
+}
+function arrowInset(id: string) {
+  // Summary outlines stay at screen size as the drawing shrinks.
+  const scale = cards.value === "detail" ? 1 : scaleFactor.value
+  return (ARROWHEAD + outlineWidth(id) / scale) / 2
+}
+
 function cardClass(b: Box) {
   const state = { selected: b.id === props.selectedBox, lit: false, dim: false }
   if (lit.value) {
@@ -630,7 +650,7 @@ defineExpose({
           class="edge"
           :data-edge="i"
           :class="{ dashed: edge.dashed, ...edgeClass(i) }"
-          :d="polyline(edge.points)"
+          :d="polyline(edge.points, arrowInset(edge.to))"
         />
         <Card
           v-for="box in drawing.boxes"
@@ -639,6 +659,7 @@ defineExpose({
           :scale="scales.card"
           :level="cards"
           :class="cardClass(box)"
+          :style="{ '--outline-width': outlineWidth(box.id) }"
           @click.stop="emit('selectCard', box)"
           @pick="emit('selectCard', box)"
           @link="emit('link', $event)"

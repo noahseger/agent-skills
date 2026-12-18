@@ -89,6 +89,11 @@ Match examples to cards by type and name. Prefer the occurrence in the example's
 slice so a repeated command lights up beside its processor. A drag that crosses
 the canvas edge should keep moving the diagram until release without opening a card.
 
+Meet the outside of the receiving card's outline with the point of the arrow.
+Keep the full triangle visible on solid and dashed routes, including when focus
+thickens the outline. At Fit, account for the outline staying at screen size.
+Keep the pointer target connected all the way to the card.
+
 A visible line takes priority over nearby arrows’ invisible pointer targets.
 Limit each target to the spacing between routes at the current zoom so readers
 can trace either line of a parallel pair.

@@ -266,11 +266,11 @@ onUnmounted(() => {
 <template>
   <div class="app" :class="{ keyed }">
     <pre hidden>{{ sansLicense }}{{ monoLicense }}</pre>
-    <!-- Arrowheads, once for every drawing: the canvas and the opened slice. -->
+    <!-- Anchor at the center so the shaft ends inside the arrowhead. -->
     <svg class="markers" aria-hidden="true">
       <defs>
         <marker v-for="(state, id) in { arrow: '', 'arrow-lit': 'lit', 'arrow-dim': 'dim' }"
-          :id="id" :key="id" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse"
+          :id="id" :key="id" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse"
           :markerWidth="ARROWHEAD" :markerHeight="ARROWHEAD" orient="auto-start-reverse">
           <path d="M 0 0 L 10 5 L 0 10 z" class="arrow" :class="state" />
         </marker>

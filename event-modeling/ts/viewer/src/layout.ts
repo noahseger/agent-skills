@@ -801,10 +801,31 @@ function spaceArrows(edges: Edge[], boxes: Map<string, Box>, cards: Rect[], boun
   }
 }
 
-/** An SVG path along the points, with rounded corners. */
-export function polyline(points: Pt[]): string {
+/** Only the visible shaft stops short. Routing and pointer targets keep the full path. */
+export function polyline(points: Pt[], endInset = 0): string {
   const [first, ...rest] = points
   if (!first) return ""
+  const last = rest.length - 1
+  const tip = rest[last]
+  if (tip && endInset) {
+    const turn = rest[last - 1] ?? first
+    const axis = turn[0] === tip[0] ? 1 : 0
+    const run = tip[axis] - turn[axis]
+    const back = (point: Pt, distance: number): Pt => {
+      const moved: Pt = [...point]
+      moved[axis] -= Math.sign(run) * distance
+      return moved
+    }
+    // At small scales a screen-width border can swallow the final turn.
+    // Move the two ends of the preceding run together to keep the approach perpendicular.
+    const previous = rest[last - 2]
+    const extra = endInset + ARROWHEAD / 2 - Math.abs(run)
+    if (previous && extra > 0) {
+      rest[last - 2] = back(previous, extra)
+      rest[last - 1] = back(turn, extra)
+    }
+    rest[last] = back(tip, previous ? endInset : Math.min(endInset, Math.abs(run)))
+  }
   let d = `M${first[0]} ${first[1]}`
   for (let i = 0; i < rest.length; i++) {
     const corner = rest[i]
@@ -819,13 +840,17 @@ export function polyline(points: Pt[]): string {
     const inY = Math.sign(corner[1] - prev[1])
     const outX = Math.sign(next[0] - corner[0])
     const outY = Math.sign(next[1] - corner[1])
+    // Keep the original corner radius until the marker would land on the curve.
+    const run = Math.hypot(next[0] - corner[0], next[1] - corner[1])
     const r = Math.min(
       CORNER,
       Math.hypot(corner[0] - prev[0], corner[1] - prev[1]) / 2,
-      Math.hypot(next[0] - corner[0], next[1] - corner[1]) / 2,
+      (run + (i + 1 === last ? endInset : 0)) / 2,
+      run,
     )
     d += ` L${corner[0] - inX * r} ${corner[1] - inY * r}`
     d += ` Q${corner[0]} ${corner[1]} ${corner[0] + outX * r} ${corner[1] + outY * r}`
+    if (i + 1 === last && r === run) break
   }
   return d
 }

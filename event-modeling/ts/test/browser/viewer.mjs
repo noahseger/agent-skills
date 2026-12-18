@@ -340,6 +340,56 @@ test("leaving a keyboard-focused sidebar row restores its preview", async (t) =>
   }
 })
 
+test("arrow tips meet the visible card outline from Fit through maximum zoom", async (t) => {
+  const check = async (page) => {
+    const gaps = await page.locator(".world").evaluate((world) => {
+      const matrix = world.getScreenCTM()
+      const end = (path) => path.getPointAtLength(path.getTotalLength()).matrixTransform(matrix)
+      const targets = Array.from(world.querySelectorAll(".edge-target"), end)
+      const cards = Array.from(world.querySelectorAll(".card .shape"), (shape) => {
+        const r = shape.getBoundingClientRect()
+        const style = getComputedStyle(shape)
+        const scale = style.vectorEffect === "non-scaling-stroke" ? 1 : matrix.a
+        return {
+          border: parseFloat(style.strokeWidth) * scale,
+          distance: ({ x, y }) => Math.max(r.left - x, x - r.right, r.top - y, y - r.bottom),
+        }
+      })
+      return Array.from(world.querySelectorAll(".edge"), (path, i) => {
+        // Full pointer paths identify the intended card even if the visible arrow stops short.
+        const card = cards.find((c) => Math.abs(c.distance(targets[i])) < 0.01)
+        const id = getComputedStyle(path).markerEnd.match(/#([\w-]+)/)[1]
+        const marker = document.getElementById(id)
+        const width = marker.viewBox.baseVal.width
+        const overhang = marker.markerWidth.baseVal.value * (1 - marker.refX.baseVal.value / width)
+        return card.distance(end(path)) - overhang * matrix.a - card.border / 2
+      })
+    })
+    assert.ok(gaps.length)
+    for (const [i, gap] of gaps.entries()) assert.ok(Math.abs(gap) < 0.01, `Arrow ${i} gap ${gap}px`)
+  }
+
+  const page = await open(t, 1440, 900, "")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await check(page)
+  await page.keyboard.press("0")
+  await check(page)
+  await page.keyboard.press("Tab")
+  const command = page.locator('.card.command[aria-label="command Complete List"]')
+  await command.focus()
+  await check(page)
+  await command.press("Enter")
+  await command.blur()
+  await check(page)
+  for (let i = 0; i < 5; i++) await page.keyboard.press("+")
+  await check(page)
+
+  const phone = await open(t, 390, 844, "", chess)
+  await phone.keyboard.press("Tab")
+  await phone.locator(".card.automation").first().focus()
+  await check(phone)
+})
+
 test("trace one arrow with a pointer or keyboard without opening the inspector", async (t) => {
   const page = await open(t, 1600, 1000, "")
   const card = page.locator('.card.event[aria-label*="Item Completed"]').first()

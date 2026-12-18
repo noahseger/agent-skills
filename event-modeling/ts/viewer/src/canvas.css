@@ -88,11 +88,9 @@
 }
 
 .paper { rx: var(--radius-xs); }
-.card .shape { stroke-width: 1; }
+.card .shape { stroke-width: var(--outline-width); }
 .card.external .shape { stroke-dasharray: 5 3; }
 .card.lit .shape, .card.selected .shape { stroke: var(--accent); }
-.card.lit .shape { stroke-width: 2; }
-.card.selected .shape { stroke-width: 2.25; }
 /* SVG text starts on the baseline. Center its capitals on the icon. */
 .card .title { font: var(--font-title); fill: currentColor; transform: translateY(0.5cap); }
 .card .icon { color: var(--symbol, currentColor); }
@@ -127,7 +125,7 @@
 .world .slice-head:focus-visible:not(.selected) path,
 .world .slice-head:focus-visible + .slice-outline.selected {
   stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke-width: var(--focus-stroke);
 }
 
 

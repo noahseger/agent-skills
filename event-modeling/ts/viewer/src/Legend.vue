@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue"
 import Icon from "./Icon.vue"
-import { type Mark as Check, ICON, KIND, type Layout } from "./layout.ts"
+import { ARROWHEAD, type Mark as Check, ICON, KIND, type Layout } from "./layout.ts"
 import Mark from "./Mark.vue"
 import SidebarSection from "./SidebarSection.vue"
 
@@ -23,7 +23,7 @@ const dashedLabel = computed(() => {
     <SidebarSection v-if="dashedLabel" heading="Connections">
       <div>
         <svg width="24" height="12" aria-hidden="true">
-          <path class="edge dashed" :class="{ lit: highlightedRead }" d="M0 6 H23" />
+          <path class="edge dashed" :class="{ lit: highlightedRead }" :d="`M0 6 H${24 - ARROWHEAD / 2}`" />
         </svg>
         <span>{{ dashedLabel }}</span>
       </div>

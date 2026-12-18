@@ -71,6 +71,10 @@
   --control: 32px;
   --rule: 1px solid var(--line);
   --focus: 2px solid var(--accent);
+  --card-stroke: 1;
+  --card-stroke-lit: 2;
+  --card-stroke-selected: 2.25;
+  --focus-stroke: 2.5;
   --fast-ms: 120;
   --fast: calc(var(--fast-ms) * 1ms) ease;
   --selection-fill: color-mix(in srgb, var(--accent) 4%, transparent);
